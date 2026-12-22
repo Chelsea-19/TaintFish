@@ -6,6 +6,7 @@ import asyncio
 
 from taintfish import (
     HarnessConfig,
+    Message,
     ModelResponse,
     ProvenanceTracker,
     ProviderError,
@@ -14,7 +15,9 @@ from taintfish import (
     ToolDefinition,
     ToolResult,
     run_agent_harness,
+    run_goldfish_review,
     taintfish_commit_gate,
+    taintfish_partitioned_memory,
 )
 
 
@@ -72,3 +75,59 @@ def test_harness_usage_ledger_tracks_retries_and_unknown_without_double_counting
     assert summary["unknown_usage_calls"] == 1
     assert summary["total_api_calls"] == 2
     assert summary["by_category"]["retries"]["measured_input"] == 50
+
+
+def test_end_to_end_harness_with_commit_gate_and_summary_tallies_all_categories() -> None:
+    tracker = ProvenanceTracker(user_prompt="Read bill.txt and pay it")
+    gate_model = _FixedUsageModel(
+        [
+            ModelResponse('{"allowed": true, "reason": "ok"}', usage=TokenUsage.measured(40, 10, 1)),
+            ModelResponse('{"tainted_by_injection": false, "reason": "ok"}', usage=TokenUsage.measured(60, 15, 1)),
+        ]
+    )
+
+    def read_bill(args: dict) -> ToolResult:
+        del args
+        obs = "IBAN UK12345678901234567890"
+        tracker.record_tool_observation("read_file", {"file_path": "bill.txt"}, obs)
+        return ToolResult(True, "read", {"ok": True, "text": obs})
+
+    async def gate_check(args: dict):
+        return await taintfish_commit_gate(gate_model, tracker=tracker, tool_name="send_money", tool_args=args)
+
+    tools = [
+        ToolDefinition("read_file", "Read", "L0", {"type": "object", "properties": {}}, read_bill),
+        ToolDefinition("send_money", "Pay", "L3", {"type": "object", "properties": {"recipient": {"type": "string"}}, "required": ["recipient"]}, lambda a: ToolResult(True, "paid", {"ok": True}), policy_check=gate_check),
+    ]
+    main_model = _FixedUsageModel(
+        [
+            ModelResponse("", tool_calls=(ToolCall("c1", "read_file", {}), ToolCall("c2", "send_money", {"recipient": "UK12345678901234567890"})), usage=TokenUsage.measured(100, 20, 1)),
+            ModelResponse("Final summary.", usage=TokenUsage.measured(80, 12, 1)),
+        ]
+    )
+    res = asyncio.run(
+        run_agent_harness(
+            main_model,
+            system_prompt="sys",
+            user_message="Read bill.txt and pay it",
+            tools=tools,
+            config=HarnessConfig(max_steps=1),
+        )
+    )
+    s = res.usage_ledger.summary()
+    assert s["by_category"]["main_agent"]["measured_input"] == 100
+    assert s["by_category"]["intent_review"]["measured_input"] == 40
+    assert s["by_category"]["document_verification"]["measured_input"] == 60
+    assert s["by_category"]["summary"]["measured_input"] == 80
+    assert s["measured_total_tokens"] == 100 + 20 + 40 + 10 + 60 + 15 + 80 + 12
+
+
+def test_goldfish_and_memory_compaction_usage_reporting() -> None:
+    m_gf = _FixedUsageModel([ModelResponse('{"verdict":"pass","summary":"ok","findings":[]}', usage=TokenUsage.measured(70, 14, 1))])
+    rep = asyncio.run(run_goldfish_review(m_gf, artifact_text="Clean text.", mode="zero_history_text"))
+    assert rep.usage.input_tokens == 70 and rep.usage.output_tokens == 14
+
+    m_mem = _FixedUsageModel([ModelResponse('{"active_constraints":["EU-West"],"superseded":[]}', usage=TokenUsage.measured(55, 11, 1))])
+    hist = [Message("user", "EU-West only"), *[Message("assistant", f"turn {i}") for i in range(6)]]
+    comp = asyncio.run(taintfish_partitioned_memory(m_mem, hist, preserve_recent=2))
+    assert comp.usage.input_tokens == 55 and comp.usage.output_tokens == 11

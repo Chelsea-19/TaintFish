@@ -65,14 +65,14 @@ flowchart TD
     F --> G["Redacted AuditEvent + UsageLedger"]
 ```
 
-## Trust Boundaries & Conservative Defaults
-- **MCP & Unknown Tools**: `infer_mcp_risk_level()` defaults unknown tools and untrusted `readOnlyHint` annotations to `L2` (mutating, policy-required). `L0` is assigned only when `trust_annotations=True` and `readOnlyHint=True`.
-- **MCP Enforcement**: `GuardedMCPClient.call_tool()` enforces schema, policy, and audit logging; direct calls to an underlying raw transport bypass this guard.
-- **Strict Gate Outputs**: `taintfish_commit_gate()` requires strict JSON booleans (`type(val) is bool`) and fails closed on parse errors, timeouts, or provider exceptions.
-- **Cost Accounting**: `UsageLedger` tracks `measured`, `estimated`, and `unknown` token usage across `main_agent`, `intent_review`, `document_verification`, `goldfish_review`, `memory_compaction`, `summary`, and `retries`.
+## Trust Boundaries, Failure Behavior & Cost Accounting
+- **Conservative MCP Defaults**: `infer_mcp_risk_level()` defaults unknown tools and untrusted `readOnlyHint` annotations to `L2` (mutating, policy-required). `L0` is assigned only when `trust_annotations=True` and `readOnlyHint=True`.
+- **MCP Enforcement Boundary**: `GuardedMCPClient.call_tool()` and `run_agent_harness()` enforce schema, policy, and audit logging; direct calls to an underlying raw transport bypass this guard.
+- **Fail-Closed Failure Behavior**: `taintfish_commit_gate()` requires strict JSON booleans (`type(val) is bool`) and fails closed on non-boolean values (`"false"`, `1`), unparseable JSON, timeouts, or provider exceptions.
+- **Audit Redaction & UsageLedger**: `AuditEvent.arguments_redacted` strips secret patterns (`sk-...`, `ghp_...`, `AKIA...`, `Bearer ...`, private keys, and sensitive keys). `UsageLedger` tracks `measured`, `estimated`, and `unknown` token usage across `main_agent`, `intent_review`, `document_verification`, `goldfish_review`, `memory_compaction`, `summary`, and `retries` without double-counting.
 
 ## Documentation & Optional Evaluation
-- [Threat Model & Limitations](docs/threat-model.md)
+- [Threat Model & Limitations](docs/threat-model.md) (documents regex-based provenance limits, single-process in-memory `AuthoritativeStateStore`, and LLM-gate assumptions)
 - [Migration from Legacy `harness`](docs/migration-from-harness.md)
 - [Research Reproduction Notes](docs/research-reproduction.md)
 - Optional independent evaluation via `agentgovbench`: `pip install taintfish[eval]` and run `python examples/agentgovbench_integration_example.py`.

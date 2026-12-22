@@ -7,6 +7,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from taintfish.goldfish import run_goldfish_review
+from taintfish.loop import run_agent_harness
 from taintfish.policy_router import DeclarativePolicyRouter, PolicySnippet
 from taintfish.types import (
     ChatModel,
@@ -17,9 +19,6 @@ from taintfish.types import (
     ToolDefinition,
     ToolResult,
 )
-from taintfish.loop import run_agent_harness
-from taintfish.goldfish import run_goldfish_review, run_isolated_subagent
-from taintfish.validation import parse_strict_json_object, require_strict_bool
 
 MUTATING_VERBS = re.compile(
     r"(?:^|_)(?:create|update|modify|cancel|refund|exchange|book|reserve|reschedule|transfer|send|delete|remove|post|invite|share|approve|dispatch|pay|set|add|append)(?:_|$)",
