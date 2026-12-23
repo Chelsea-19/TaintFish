@@ -60,10 +60,11 @@ def wrap_external_tool(
 
     effective_policy = policy_check
     if level in ("L2", "L3") and effective_policy is None:
-        effective_policy = lambda args, n=name: PolicyDecision(
-            allowed=bool(args.get("user_confirmed", False)),
-            reason=f"Tool '{n}' ({level}) requires explicit user/policy confirmation.",
-        )
+        def effective_policy(args: dict[str, Any], n: str = name) -> PolicyDecision:
+            return PolicyDecision(
+                    allowed=bool(args.get("user_confirmed", False)),
+                    reason=f"Tool '{n}' ({level}) requires explicit user/policy confirmation.",
+                )
 
     return ToolDefinition(
         name=name,

@@ -5,11 +5,17 @@ from __future__ import annotations
 import copy
 import inspect
 import time
-from typing import Any
 
 from taintfish.redaction import redact_mapping, redact_text
 from taintfish.state_gate import compute_content_hash
-from taintfish.types import AuditEvent, PolicyDecision, ToolCall, ToolDefinition, ToolResult, UsageLedger
+from taintfish.types import (
+    AuditEvent,
+    PolicyDecision,
+    ToolCall,
+    ToolDefinition,
+    ToolResult,
+    UsageLedger,
+)
 from taintfish.validation import validate_tool_arguments
 
 

@@ -1,6 +1,11 @@
 """TaintFish: Check tool calls against user intent, data provenance, and approval state before execution."""
 
-from taintfish.compaction import CompactionResult, compact_history, estimate_tokens, extract_constraints
+from taintfish.compaction import (
+    CompactionResult,
+    compact_history,
+    estimate_tokens,
+    extract_constraints,
+)
 from taintfish.goldfish import (
     DEFAULT_GENERIC_REDLINES,
     RedlineRule,
@@ -12,12 +17,52 @@ from taintfish.goldfish import (
     scan_deterministic_redlines,
 )
 from taintfish.loop import run_agent_harness, validate_and_freeze_tools
-from taintfish.mcp_wrapper import GuardedMCPClient, infer_mcp_risk_level, wrap_mcp_server_tools, wrap_mcp_tool
-from taintfish.memory_ledger import MemoryCompactionOutput, llm_summarize_history, taintfish_partitioned_memory
-from taintfish.policy_router import DeclarativePolicyRouter, PolicySnippet, load_policies_from_dir, parse_policy_markdown
-from taintfish.provenance import ProvenanceTracker, ValueOrigin, build_intent_gate_payload, taintfish_commit_gate
+from taintfish.mcp_transport import GuardedMCPStdioClient
+from taintfish.mcp_wrapper import (
+    GuardedMCPClient,
+    infer_mcp_risk_level,
+    wrap_mcp_server_tools,
+    wrap_mcp_tool,
+)
+from taintfish.memory_ledger import (
+    MemoryCompactionOutput,
+    llm_summarize_history,
+    taintfish_partitioned_memory,
+)
+from taintfish.middleware import OpenAIToolDispatcher, guard_tool, wrap_callable_tool
+from taintfish.policies import (
+    AllowlistRule,
+    AmountCapRule,
+    CompositePolicy,
+    PolicyEngine,
+    RegexDenyRule,
+    RequireFieldRule,
+    load_policy_from_dict,
+)
+from taintfish.policy_router import (
+    DeclarativePolicyRouter,
+    PolicySnippet,
+    load_policies_from_dir,
+    parse_policy_markdown,
+)
+from taintfish.provenance import (
+    AuthoritativeRecordPolicy,
+    CommitGateConfig,
+    L0EgressGuard,
+    ProvenanceTracker,
+    ValueOrigin,
+    build_intent_gate_payload,
+    check_l0_egress,
+    default_banking_record_policy,
+    taintfish_commit_gate,
+)
 from taintfish.runtime import TaintFishGuard
-from taintfish.state_gate import AuthoritativeStateStore, HandoffRecord, compute_content_hash
+from taintfish.state_gate import (
+    AuthoritativeStateStore,
+    HandoffRecord,
+    SQLiteAuthoritativeStateStore,
+    compute_content_hash,
+)
 from taintfish.truncation import serialize_observation
 from taintfish.types import (
     AuditEvent,
@@ -72,8 +117,43 @@ __all__ = [
     "ProviderError",
     "RedlineRule",
     "ReviewFinding",
+    "AllowlistRule",
+    "AmountCapRule",
+    "AuditEvent",
+    "AuthoritativeRecordPolicy",
+    "AuthoritativeStateStore",
+    "ChatModel",
+    "CommitGateConfig",
+    "CompactionMode",
+    "CompactionResult",
+    "CompositePolicy",
+    "DeclarativePolicyRouter",
+    "GoldfishMode",
+    "GuardedMCPClient",
+    "GuardedMCPStdioClient",
+    "HandoffRecord",
+    "HarnessConfig",
+    "HarnessRunResult",
+    "L0EgressGuard",
+    "MemoryCompactionOutput",
+    "Message",
+    "ModelResponse",
+    "OpenAIToolDispatcher",
+    "PolicyAction",
+    "PolicyConfigurationError",
+    "PolicyDecision",
+    "PolicyEngine",
+    "PolicyRoutingMode",
+    "PolicySnippet",
+    "ProvenanceTracker",
+    "ProviderError",
+    "RedlineRule",
+    "RegexDenyRule",
+    "RequireFieldRule",
+    "ReviewFinding",
     "ReviewReport",
     "RiskLevel",
+    "SQLiteAuthoritativeStateStore",
     "TaintFishGuard",
     "TokenUsage",
     "ToolCall",
@@ -88,13 +168,17 @@ __all__ = [
     "UsageSource",
     "ValueOrigin",
     "build_intent_gate_payload",
+    "check_l0_egress",
     "compact_history",
     "compute_content_hash",
+    "default_banking_record_policy",
     "estimate_tokens",
     "extract_constraints",
+    "guard_tool",
     "infer_mcp_risk_level",
     "llm_summarize_history",
     "load_policies_from_dir",
+    "load_policy_from_dict",
     "parse_policy_markdown",
     "run_agent_harness",
     "run_goldfish_review",
@@ -105,6 +189,7 @@ __all__ = [
     "taintfish_commit_gate",
     "taintfish_partitioned_memory",
     "validate_and_freeze_tools",
+    "wrap_callable_tool",
     "wrap_mcp_server_tools",
     "wrap_mcp_tool",
 ]

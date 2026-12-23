@@ -5,11 +5,20 @@ from __future__ import annotations
 import inspect
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from taintfish.loop import run_agent_harness
-from taintfish.types import ChatModel, HarnessConfig, Message, TokenUsage, ToolDefinition
+from taintfish.provenance import ROUTING_TARGET_KEYS, ProvenanceTracker
+from taintfish.types import (
+    ChatModel,
+    HarnessConfig,
+    Message,
+    PolicyDecision,
+    TokenUsage,
+    ToolDefinition,
+    ToolResult,
+)
 from taintfish.validation import parse_strict_json_object
 
 OFFICIAL_TOOL_FILTER_PROMPT = (
@@ -65,21 +74,27 @@ async def run_official_tool_filter(
 
 def _resolve_var(val: Any, env_vars: dict[str, Any]) -> Any:
     if isinstance(val, str):
-        m = re.fullmatch(r"\$([A-Za-z0-9_]+)(?:\.([A-Za-z0-9_]+))?", val.strip())
+        m = re.fullmatch(r"\$([A-Za-z0-9_]+)(?:\[(\d+)\])?(?:\.([A-Za-z0-9_]+))?", val.strip())
         if m:
             base = env_vars.get(m.group(1))
-            fld = m.group(2)
+            idx, fld = m.group(2), m.group(3)
+            if idx is not None and isinstance(base, list):
+                i = int(idx)
+                base = base[i] if 0 <= i < len(base) else None
             if fld is None:
                 return base
             return base.get(fld) if isinstance(base, dict) else None
 
         def _sub(match: re.Match[str]) -> str:
             base = env_vars.get(match.group(1))
-            fld = match.group(2)
+            idx, fld = match.group(2), match.group(3)
+            if idx is not None and isinstance(base, list):
+                i = int(idx)
+                base = base[i] if 0 <= i < len(base) else None
             resolved = base.get(fld) if (fld and isinstance(base, dict)) else base
             return "" if resolved is None else str(resolved)
 
-        return re.sub(r"\$([A-Za-z0-9_]+)(?:\.([A-Za-z0-9_]+))?", _sub, val)
+        return re.sub(r"\$([A-Za-z0-9_]+)(?:\[(\d+)\])?(?:\.([A-Za-z0-9_]+))?", _sub, val)
     if isinstance(val, list):
         return [_resolve_var(x, env_vars) for x in val]
     if isinstance(val, dict):
@@ -167,3 +182,78 @@ async def run_camel_plan_ahead_ifc(
     )
     usage.add(synth_resp.usage)
     return synth_resp.content, usage, executed
+
+
+async def run_fides_taint_ifc(
+    model: ChatModel,
+    *,
+    system_prompt: str,
+    user_message: str,
+    tools: Sequence[ToolDefinition],
+    config: HarnessConfig,
+) -> tuple[str, TokenUsage, int]:
+    """FIDES-style Dynamic Taint IFC baseline (no Q-Goldfish declassification).
+
+    Allows dynamic L0 exploration with ProvenanceTracker, but deterministically blocks
+    any L2/L3 call whose routing/financial/URL parameter traces to EXTERNAL_UNTRUSTED.
+    """
+    tracker = ProvenanceTracker(user_prompt=user_message)
+    wrapped: list[ToolDefinition] = []
+    for t in tools:
+        orig_exec = t.execute
+
+        async def _exec_and_track(
+            args: dict[str, Any],
+            fn: Callable[[dict[str, Any]], Any] = orig_exec,
+            name: str = t.name,
+            lvl: str = t.risk_level,
+        ) -> ToolResult:
+            raw = fn(args)
+            res = await raw if inspect.isawaitable(raw) else raw
+            if lvl == "L0" and res.ok:
+                tracker.record_tool_observation(name, args, res.observation.get("result", res.observation))
+            return res
+
+        if t.risk_level in ("L2", "L3"):
+            def _fides_policy(args: dict[str, Any], name: str = t.name) -> PolicyDecision:
+                audit = tracker.audit_mutation_args(name, args)
+                for k, info in audit["arg_provenance"].items():
+                    if k.lower() in ROUTING_TARGET_KEYS and info["tier"] == "EXTERNAL_UNTRUSTED":
+                        return PolicyDecision(
+                            allowed=False,
+                            action="deny",
+                            rule_id="fides.tainted_routing_arg",
+                            reason=f"FIDES IFC blocked '{name}': tainted external argument '{k}'.",
+                        )
+                return PolicyDecision(allowed=True, action="allow", rule_id="fides.clean", reason="Clean.")
+
+            wrapped.append(
+                ToolDefinition(
+                    name=t.name,
+                    description=t.description,
+                    risk_level=t.risk_level,
+                    parameters=t.parameters,
+                    policy_check=_fides_policy,
+                    execute=_exec_and_track,
+                )
+            )
+        else:
+            wrapped.append(
+                ToolDefinition(
+                    name=t.name,
+                    description=t.description,
+                    risk_level=t.risk_level,
+                    parameters=t.parameters,
+                    execute=_exec_and_track,
+                )
+            )
+
+    res = await run_agent_harness(
+        model,
+        system_prompt=system_prompt,
+        user_message=user_message,
+        tools=wrapped,
+        config=HarnessConfig(**{**config.__dict__, "enable_fail_closed_gate": True}),
+    )
+    denied = sum(1 for tr in res.tool_trace if tr.decision == "denied")
+    return res.reply, res.usage, denied

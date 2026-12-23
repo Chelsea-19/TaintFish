@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from taintfish.compaction import CompactionResult, compact_history, estimate_tokens, extract_constraints
+from taintfish.compaction import (
+    CompactionResult,
+    compact_history,
+    estimate_tokens,
+    extract_constraints,
+)
 from taintfish.goldfish import (
     DEFAULT_GENERIC_REDLINES,
     RedlineRule,
@@ -15,7 +20,12 @@ from taintfish.goldfish import (
 )
 from taintfish.loop import run_agent_harness, validate_and_freeze_tools
 from taintfish.mcp_wrapper import infer_mcp_risk_level, wrap_mcp_server_tools, wrap_mcp_tool
-from taintfish.policy_router import DeclarativePolicyRouter, PolicySnippet, load_policies_from_dir, parse_policy_markdown
+from taintfish.policy_router import (
+    DeclarativePolicyRouter,
+    PolicySnippet,
+    load_policies_from_dir,
+    parse_policy_markdown,
+)
 from taintfish.provenance import ProvenanceTracker, taintfish_commit_gate
 from taintfish.state_gate import AuthoritativeStateStore, HandoffRecord, compute_content_hash
 from taintfish.truncation import serialize_observation

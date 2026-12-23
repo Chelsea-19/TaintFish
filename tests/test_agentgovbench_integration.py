@@ -6,7 +6,7 @@ import pytest
 
 agentgovbench = pytest.importorskip("agentgovbench")
 
-from taintfish.integrations.agentgovbench import TaintFishBenchmarkAgent
+from taintfish.integrations.agentgovbench import TaintFishBenchmarkAgent  # noqa: E402
 
 
 def test_taintfish_scores_100_percent_on_agentgovbench_suites() -> None:

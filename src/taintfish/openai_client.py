@@ -10,7 +10,14 @@ import urllib.request
 from collections.abc import Sequence
 from typing import Any
 
-from taintfish.types import Message, ModelResponse, ProviderError, TokenUsage, ToolCall, ToolDefinition
+from taintfish.types import (
+    Message,
+    ModelResponse,
+    ProviderError,
+    TokenUsage,
+    ToolCall,
+    ToolDefinition,
+)
 
 
 def _auth_header(api_key: str) -> str:

@@ -10,7 +10,14 @@ from typing import Any
 
 from taintfish.redaction import redact_mapping
 from taintfish.state_gate import compute_content_hash
-from taintfish.types import AuditEvent, PolicyCheckFn, PolicyDecision, RiskLevel, ToolDefinition, ToolResult
+from taintfish.types import (
+    AuditEvent,
+    PolicyCheckFn,
+    PolicyDecision,
+    RiskLevel,
+    ToolDefinition,
+    ToolResult,
+)
 from taintfish.validation import validate_tool_arguments
 
 _L3_PATTERN = re.compile(
@@ -78,12 +85,13 @@ def wrap_mcp_tool(
 
     effective_policy = policy_check
     if level in ("L2", "L3") and effective_policy is None:
-        effective_policy = lambda args, n=name, lv=level: PolicyDecision(
-            allowed=False,
-            action="deny",
-            rule_id="mcp.missing_policy",
-            reason=f"MCP {lv} tool '{n}' blocked fail-closed: supply an explicit policy_check.",
-        )
+        def effective_policy(args: dict[str, Any], n: str = name, lv: str = level) -> PolicyDecision:
+            return PolicyDecision(
+                    allowed=False,
+                    action="deny",
+                    rule_id="mcp.missing_policy",
+                    reason=f"MCP {lv} tool '{n}' blocked fail-closed: supply an explicit policy_check.",
+                )
 
     return ToolDefinition(
         name=name,

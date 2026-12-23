@@ -95,7 +95,7 @@ async def _complete_with_retry(
             if delay >= remaining_after - 0.1:
                 raise
             await asyncio.sleep(delay)
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             last_exc = exc
             if attempt >= config.max_retries:
                 raise

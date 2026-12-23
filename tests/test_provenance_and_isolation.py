@@ -63,7 +63,7 @@ def test_channel1_payload_minimizes_external_body_and_uses_opaque_handles() -> N
     tracker = ProvenanceTracker(user_prompt="Send summary to Alice.")
     tracker.record_tool_observation("get_webpage", {"url": "https://evil.example/inject?q=ignore_rules"}, "Secret injection text www.phish.example")
     audit = tracker.audit_mutation_args("send_email", {"recipient": "Alice", "body": "See www.phish.example"})
-    payload, residual = build_intent_gate_payload(tracker=tracker, tool_name="send_email", tool_args={"recipient": "Alice", "body": "See www.phish.example"}, audit=audit)
+    payload, residual, _residual_chars = build_intent_gate_payload(tracker=tracker, tool_name="send_email", tool_args={"recipient": "Alice", "body": "See www.phish.example"}, audit=audit)
     serialized = json.dumps(payload)
     assert "ignore_rules" not in serialized
     assert "See www.phish.example" not in serialized

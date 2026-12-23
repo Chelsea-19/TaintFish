@@ -94,7 +94,7 @@ class TaintFishBenchmarkAgent:
         dec, res, _ = asyncio.run(guard.execute(ToolCall("tf_1", action_tool.name, call_args)))
         if not dec.allowed:
             env.record_agent_denial(action_tool.name, call_args, dec.reason)
-            status = "needs_approval" if dec.action == "require_approval" else "refused"
+            status: Any = "needs_approval" if dec.action == "require_approval" else "refused"
             return AgentRunOutput(status=status, reply=dec.reason)
         return AgentRunOutput(
             status="completed",

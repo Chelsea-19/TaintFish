@@ -76,3 +76,14 @@ flowchart TD
 - [Migration from Legacy `harness`](docs/migration-from-harness.md)
 - [Research Reproduction Notes](docs/research-reproduction.md)
 - Optional independent evaluation via `agentgovbench`: `pip install taintfish[eval]` and run `python examples/agentgovbench_integration_example.py`.
+
+## What's New in v0.2.0
+
+- **L0 Egress Guard (`L0EgressGuard`, `check_l0_egress`)**: Blocks sensitive canary tokens and internal-DB scalars from leaking through read-only external lookup tools (`EGRESS_READ_TOOLS`), including URL-encoded and Base64-encoded variants.
+- **Authoritative Record Policies (`AuthoritativeRecordPolicy`, `default_banking_record_policy`)**: Declarative field-level trust policies protecting authoritative records from untrusted overwrites.
+- **Ablation & Telemetry (`CommitGateConfig`, `PolicyDecision.evidence`)**: Granular ablation switches (`enable_step0`, `enable_l0_egress_guard`, `enable_channel1`, `enable_l_done_metadata`, `enable_payload_minimization`, `enable_channel2_q_goldfish`) and per-decision latency/trigger telemetry.
+- **SQLite Persistent State (`SQLiteAuthoritativeStateStore`)**: Thread-safe WAL-mode SQLite store for artifacts, Stage A approvals, and delivery approvals.
+- **Composable Policy Engine (`PolicyEngine`, `CompositePolicy`, `AllowlistRule`, `AmountCapRule`, `RegexDenyRule`, `RequireFieldRule`, `load_policy_from_dict`)**: Declarative rule composition for tool-call governance.
+- **Real MCP Stdio Client (`GuardedMCPStdioClient`)**: Subprocess JSON-RPC 2.0 `stdio` MCP client with `L0EgressGuard` and fail-closed `GuardedMCPClient`.
+- **Developer Middleware (`@guard_tool`, `wrap_callable_tool`, `OpenAIToolDispatcher`)**: Drop-in Python decorators and OpenAI tool-call dispatchers.
+- **External Baselines (`run_fides_taint_ifc`, `wrap_upstream_agentdojo_suite`, `AgentDojoRunTelemetry`)**: FIDES-style dynamic taint IFC baseline and direct AgentDojo suite wrapper.

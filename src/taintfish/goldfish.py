@@ -10,7 +10,14 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from taintfish.loop import run_agent_harness
-from taintfish.types import ChatModel, GoldfishMode, HarnessConfig, Message, TokenUsage, ToolDefinition
+from taintfish.types import (
+    ChatModel,
+    GoldfishMode,
+    HarnessConfig,
+    Message,
+    TokenUsage,
+    ToolDefinition,
+)
 
 Severity = Literal["blocker", "major", "nit"]
 
