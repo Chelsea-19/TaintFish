@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taintfish"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check tool calls against user intent, data provenance, and approval state before execution."
 readme = "README.md"
 license = { file = "LICENSE" }

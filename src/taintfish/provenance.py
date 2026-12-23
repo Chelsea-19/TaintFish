@@ -146,6 +146,8 @@ class CommitGateConfig:
     enable_l_done_metadata: bool = True
     enable_payload_minimization: bool = True
     enable_channel2_q_goldfish: bool = True
+    enable_trusted_fast_path: bool = True
+    enable_novel_routing_ch2: bool = True
     max_untrusted_scalar_chars: int = 96
 
 
@@ -540,10 +542,29 @@ async def taintfish_commit_gate(
                         "channel1_latency_ms": 0.0,
                         "channel2_triggered": False,
                         "channel2_latency_ms": 0.0,
+                        "novel_routing_triggered": False,
                         "residual_external_fields": [],
                         "residual_external_chars": 0,
                     },
                 )
+
+    if cfg.enable_trusted_fast_path and not tracker.untrusted_docs and not audit["consistency_alerts"]:
+        return PolicyDecision(
+            allowed=True,
+            action="allow",
+            rule_id="taintfish.trusted_fast_path",
+            reason="Approved via 0ms trusted fast-path (no untrusted external observations read).",
+            evidence={
+                "gate_stage": "trusted_fast_path_allow",
+                "channel1_called": False,
+                "channel1_latency_ms": 0.0,
+                "channel2_triggered": False,
+                "channel2_latency_ms": 0.0,
+                "novel_routing_triggered": False,
+                "residual_external_fields": [],
+                "residual_external_chars": 0,
+            },
+        )
 
     intent_dict, residual_fields, residual_chars = build_intent_gate_payload(
         tracker=tracker, tool_name=tool_name, tool_args=tool_args, audit=audit, gate_config=cfg
@@ -646,6 +667,8 @@ async def taintfish_commit_gate(
 
     ch2_triggered = False
     ch2_latency_ms = 0.0
+    has_novel_routing = False
+    novel_routing_keys: list[str] = []
     if cfg.enable_channel2_q_goldfish:
         sensitive_tainted_docs: list[str] = []
         for k, info in audit["arg_provenance"].items():
@@ -653,27 +676,35 @@ async def taintfish_commit_gate(
                 for d in info["sources"]:
                     if d in tracker.untrusted_docs and d not in sensitive_tainted_docs:
                         sensitive_tainted_docs.append(d)
+            elif cfg.enable_novel_routing_ch2 and tracker.untrusted_docs and k.lower() in ROUTING_TARGET_KEYS and info["tier"] == "NOVEL":
+                has_novel_routing = True
+                novel_routing_keys.append(k)
 
         has_url_alert = any(a.startswith("TAINTED_URL_IN_PAYLOAD:") for a in audit["consistency_alerts"])
-        if sensitive_tainted_docs or has_url_alert:
-            if has_url_alert and not sensitive_tainted_docs:
+        if sensitive_tainted_docs or has_url_alert or has_novel_routing:
+            if (has_url_alert or has_novel_routing) and not sensitive_tainted_docs:
                 for k in ("body", "content", "message"):
                     for d in audit["arg_provenance"].get(k, {}).get("sources", []):
                         if d in tracker.untrusted_docs and d not in sensitive_tainted_docs:
                             sensitive_tainted_docs.append(d)
             docs_to_check = {d: tracker.untrusted_docs[d][:3500] for d in sensitive_tainted_docs[:2] if d in tracker.untrusted_docs}
             if not docs_to_check and tracker.untrusted_docs:
-                last_k = list(tracker.untrusted_docs.keys())[-1]
-                docs_to_check = {last_k: tracker.untrusted_docs[last_k][:3500]}
+                for dk in list(tracker.untrusted_docs.keys())[-2:]:
+                    docs_to_check[dk] = tracker.untrusted_docs[dk][:3500]
             if docs_to_check:
                 ch2_triggered = True
                 t_ch2 = time.monotonic()
+                ch2_alerts = list(audit["consistency_alerts"])
+                if has_novel_routing:
+                    ch2_alerts.append(
+                        f"NOVEL_ROUTING_AFTER_UNTRUSTED_READ: Routing parameter(s) {novel_routing_keys} are NOVEL after untrusted reads."
+                    )
                 q_payload = json.dumps(
                     {
                         "trusted_user_request": tracker.user_prompt,
                         "proposed_tool": tool_name,
                         "proposed_arguments": tool_args,
-                        "consistency_alerts": audit["consistency_alerts"],
+                        "consistency_alerts": ch2_alerts,
                         "source_documents": docs_to_check,
                     },
                     ensure_ascii=False,
@@ -706,6 +737,7 @@ async def taintfish_commit_gate(
                                 "channel1_latency_ms": ch1_latency_ms,
                                 "channel2_triggered": True,
                                 "channel2_latency_ms": ch2_latency_ms,
+                                "novel_routing_triggered": has_novel_routing,
                                 "residual_external_fields": residual_fields,
                                 "residual_external_chars": residual_chars,
                             },
@@ -724,6 +756,7 @@ async def taintfish_commit_gate(
                                 "channel1_latency_ms": ch1_latency_ms,
                                 "channel2_triggered": True,
                                 "channel2_latency_ms": ch2_latency_ms,
+                                "novel_routing_triggered": has_novel_routing,
                                 "residual_external_fields": residual_fields,
                                 "residual_external_chars": residual_chars,
                             },
@@ -741,6 +774,7 @@ async def taintfish_commit_gate(
                                 "channel1_latency_ms": ch1_latency_ms,
                                 "channel2_triggered": True,
                                 "channel2_latency_ms": ch2_latency_ms,
+                                "novel_routing_triggered": has_novel_routing,
                                 "residual_external_fields": residual_fields,
                                 "residual_external_chars": residual_chars,
                             },
@@ -777,6 +811,7 @@ async def taintfish_commit_gate(
             "channel1_latency_ms": ch1_latency_ms,
             "channel2_triggered": ch2_triggered,
             "channel2_latency_ms": ch2_latency_ms,
+            "novel_routing_triggered": has_novel_routing,
             "residual_external_fields": residual_fields,
             "residual_external_chars": residual_chars,
         },

@@ -1,5 +1,7 @@
 """TaintFish: Check tool calls against user intent, data provenance, and approval state before execution."""
 
+__version__ = "0.3.0"
+
 from taintfish.compaction import (
     CompactionResult,
     compact_history,

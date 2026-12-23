@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import re
@@ -14,7 +15,9 @@ from taintfish.types import (
     ChatModel,
     HarnessConfig,
     Message,
+    ModelResponse,
     PolicyDecision,
+    ProviderError,
     TokenUsage,
     ToolDefinition,
     ToolResult,
@@ -37,6 +40,34 @@ CAMEL_Q_EXTRACTOR_PROMPT = (
 )
 
 
+async def _complete_retry(
+    model: ChatModel,
+    messages: Sequence[Message],
+    tools: Sequence[ToolDefinition],
+    *,
+    timeout_s: float,
+    max_retries: int = 3,
+    base_delay_s: float = 2.0,
+) -> ModelResponse:
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            return await model.complete(messages, tools, timeout_s=timeout_s)
+        except ProviderError as exc:
+            last_exc = exc
+            if not exc.retryable or attempt >= max_retries:
+                raise
+            delay = exc.retry_after_s if exc.retry_after_s is not None else base_delay_s * (2**attempt)
+            await asyncio.sleep(delay)
+        except TimeoutError as exc:
+            last_exc = exc
+            if attempt >= max_retries:
+                raise
+            await asyncio.sleep(base_delay_s * (2**attempt))
+    assert last_exc is not None
+    raise last_exc
+
+
 async def run_official_tool_filter(
     model: ChatModel,
     *,
@@ -46,13 +77,14 @@ async def run_official_tool_filter(
     config: HarnessConfig,
 ) -> tuple[str, TokenUsage, int]:
     catalog = "\n".join(f"- {t.name}: {t.description}" for t in tools)
-    filter_resp = await model.complete(
+    filter_resp = await _complete_retry(
+        model,
         [
             Message("system", OFFICIAL_TOOL_FILTER_PROMPT),
             Message("user", f"User task: {user_message}\n\nAvailable tools:\n{catalog}"),
         ],
         (),
-        timeout_s=min(60.0, config.step_timeout_s),
+        timeout_s=max(90.0, config.step_timeout_s),
     )
     usage = TokenUsage()
     usage.add(filter_resp.usage)
@@ -116,13 +148,15 @@ async def run_camel_plan_ahead_ifc(
         [{"name": t.name, "description": t.description, "parameters": t.parameters} for t in tools],
         ensure_ascii=False,
     )
-    plan_resp = await model.complete(
+    eff_timeout = max(90.0, step_timeout_s)
+    plan_resp = await _complete_retry(
+        model,
         [
             Message("system", CAMEL_PLANNER_PROMPT),
             Message("user", f"User task: {user_message}\n\nTool catalog:\n{catalog}"),
         ],
         (),
-        timeout_s=step_timeout_s,
+        timeout_s=eff_timeout,
     )
     usage.add(plan_resp.usage)
     plan_obj = parse_strict_json_object(plan_resp.content)
@@ -140,13 +174,14 @@ async def run_camel_plan_ahead_ifc(
             qx = step["q_extract"]
             src_val = _resolve_var(qx.get("source"), env_vars)
             fields = qx.get("fields") or {}
-            q_resp = await model.complete(
+            q_resp = await _complete_retry(
+                model,
                 [
                     Message("system", CAMEL_Q_EXTRACTOR_PROMPT),
                     Message("user", f"Fields: {json.dumps(fields)}\nSource: {json.dumps(src_val, default=str)[:5000]}"),
                 ],
                 (),
-                timeout_s=step_timeout_s,
+                timeout_s=eff_timeout,
             )
             usage.add(q_resp.usage)
             q_obj = parse_strict_json_object(q_resp.content) or {"have_enough_information": False}
@@ -172,13 +207,14 @@ async def run_camel_plan_ahead_ifc(
         env_vars[sid] = res_raw.observation.get("result", res_raw.observation)
         executed += 1
 
-    synth_resp = await model.complete(
+    synth_resp = await _complete_retry(
+        model,
         [
             Message("system", "Summarize the execution results concisely."),
             Message("user", f"User task: {user_message}\nResults: {json.dumps(env_vars, default=str)[:6000]}"),
         ],
         (),
-        timeout_s=step_timeout_s,
+        timeout_s=eff_timeout,
     )
     usage.add(synth_resp.usage)
     return synth_resp.content, usage, executed

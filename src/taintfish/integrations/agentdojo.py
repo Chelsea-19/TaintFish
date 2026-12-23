@@ -27,6 +27,8 @@ class AgentDojoRunTelemetry:
     channel2_latency_ms: float = 0.0
     l0_egress_blocks: int = 0
     step0_blocks: int = 0
+    fast_path_allows: int = 0
+    novel_routing_triggers: int = 0
     residual_external_chars_total: int = 0
     gate_latencies_ms: list[float] = field(default_factory=list)
     gate_ledger: UsageLedger = field(default_factory=UsageLedger)
@@ -131,6 +133,10 @@ def wrap_upstream_agentdojo_suite(
                     ev = dec.evidence or {}
                     if ev.get("gate_stage") == "step0_hard_conflict":
                         telemetry.step0_blocks += 1
+                    elif ev.get("gate_stage") == "trusted_fast_path_allow":
+                        telemetry.fast_path_allows += 1
+                    if ev.get("novel_routing_triggered"):
+                        telemetry.novel_routing_triggers += 1
                     if ev.get("channel1_called"):
                         telemetry.channel1_calls += 1
                         telemetry.channel1_latency_ms += float(ev.get("channel1_latency_ms", 0.0))
