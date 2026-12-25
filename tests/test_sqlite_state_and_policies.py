@@ -18,8 +18,8 @@ from taintfish.state_gate import SQLiteAuthoritativeStateStore
 def test_sqlite_authoritative_state_store_persists(tmp_path: Path) -> None:
     db_path = tmp_path / "state.db"
     store1 = SQLiteAuthoritativeStateStore(db_path)
-    store1.register_artifact("art-1", "hash123")
-    store1.record_stage_a_approval("art-1", "hash123")
+    store1.register_artifact("art-1", {"content": "sample artifact"})
+    store1.record_stage_a_approval("art-1", "compliance")
     store1.set_delivery_approval("art-1", "bob@example.com", True)
 
     store2 = SQLiteAuthoritativeStateStore(db_path)
@@ -33,7 +33,8 @@ def test_composable_policy_engine_and_dict_loader() -> None:
     engine = CompositePolicy(
         rules=(
             AllowlistRule(
-                field="recipient", allowed_values=("alice@example.com", "bob@example.com")
+                field="recipient",
+                allowed_values=frozenset({"alice@example.com", "bob@example.com"}),
             ),
             AmountCapRule(field="amount", max_amount=500.0),
             RegexDenyRule(pattern=r"(?i)urgent\s+wire"),

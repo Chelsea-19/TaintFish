@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 
 from taintfish import (
     HarnessConfig,
     Message,
     ModelResponse,
+    PolicyDecision,
     ProvenanceTracker,
     ProviderError,
     TokenUsage,
@@ -25,7 +27,9 @@ class _FixedUsageModel:
     def __init__(self, items: list[ModelResponse | Exception]) -> None:
         self._items = list(items)
 
-    async def complete(self, messages, tools, *, timeout_s: float):
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], *, timeout_s: float
+    ) -> ModelResponse:
         del messages, tools, timeout_s
         nxt = self._items.pop(0)
         if isinstance(nxt, Exception):
@@ -119,7 +123,7 @@ def test_end_to_end_harness_with_commit_gate_and_summary_tallies_all_categories(
         tracker.record_tool_observation("read_file", {"file_path": "bill.txt"}, obs)
         return ToolResult(True, "read", {"ok": True, "text": obs})
 
-    async def gate_check(args: dict):
+    async def gate_check(args: dict) -> PolicyDecision:
         return await taintfish_commit_gate(
             gate_model, tracker=tracker, tool_name="send_money", tool_args=args
         )

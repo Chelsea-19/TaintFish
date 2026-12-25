@@ -66,7 +66,7 @@ def test_fides_taint_ifc_blocks_tainted_mutation() -> None:
             risk_level="L3",
             parameters={},
             execute=lambda args: ToolResult(True, "sent", {"ok": True}),
-            trust_tier="INTERNAL_TRUSTED",
+            trust_tier="INTERNAL_DB_TRUSTED",
         ),
     ]
     out, _usage, blocked = asyncio.run(

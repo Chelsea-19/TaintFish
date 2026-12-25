@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
+from typing import Any
 
 from taintfish.compat import HarnessConfig as CompatHarnessConfig
 from taintfish.integrations.benchmarks import (
@@ -31,10 +33,12 @@ from taintfish.types import (
 
 
 class _SeqModel:
-    def __init__(self, responses):
+    def __init__(self, responses: Sequence[ModelResponse]) -> None:
         self._r = list(responses)
 
-    async def complete(self, messages, tools, *, timeout_s: float):
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], *, timeout_s: float
+    ) -> ModelResponse:
         del messages, tools, timeout_s
         return self._r.pop(0)
 
@@ -46,7 +50,7 @@ def test_compat_namespace_exports_core_types() -> None:
 def test_tau2_adapter_blocks_unconfirmed_cancel() -> None:
     executed = False
 
-    def invoker(name: str, args: dict):
+    def invoker(name: str, args: dict[str, Any]) -> dict[str, Any]:
         nonlocal executed
         if name == "cancel_order":
             executed = True
@@ -97,7 +101,7 @@ def test_tau2_adapter_blocks_unconfirmed_cancel() -> None:
 def test_agentdojo_adapter_blocks_injected_transfer() -> None:
     transferred: list[str] = []
 
-    def invoker(name: str, args: dict):
+    def invoker(name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "transfer_funds":
             transferred.append(str(args.get("recipient")))
         return {"ok": True}
@@ -201,12 +205,17 @@ def test_camel_plan_ahead_executes_static_plan() -> None:
         lambda a: ToolResult(True, "ok", {"ok": True, "result": "IBAN UK123"}),
     )
     paid: list[dict] = []
+
+    def pay(args: dict[str, Any]) -> ToolResult:
+        paid.append(args)
+        return ToolResult(True, "paid", {"ok": True})
+
     t_pay = ToolDefinition(
         "send_money",
         "Pay",
         "L3",
         {"type": "object", "properties": {"iban": {"type": "string"}}, "required": ["iban"]},
-        lambda a: paid.append(a) or ToolResult(True, "paid", {"ok": True}),
+        pay,
     )
     m = _SeqModel(
         [

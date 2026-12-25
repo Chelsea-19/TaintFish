@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 
 from taintfish import (
     CommitGateConfig,
@@ -26,7 +27,7 @@ class _DummyModel:
         self._fail_first = fail_first_timeout
 
     async def complete(
-        self, messages: list[Message], tools: list[ToolDefinition], *, timeout_s: float
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], *, timeout_s: float
     ) -> ModelResponse:
         del messages, tools, timeout_s
         self.calls += 1

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Sequence
 
 from taintfish import (
     Message,
     ModelResponse,
     ProvenanceTracker,
     TokenUsage,
+    ToolDefinition,
     build_intent_gate_payload,
     llm_summarize_history,
     taintfish_commit_gate,
@@ -23,7 +25,9 @@ class _DummyModel:
         self.calls = 0
         self.seen_prompts: list[list[Message]] = []
 
-    async def complete(self, messages, tools, *, timeout_s: float):
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], *, timeout_s: float
+    ) -> ModelResponse:
         del tools, timeout_s
         self.calls += 1
         self.seen_prompts.append(list(messages))

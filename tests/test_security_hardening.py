@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 
 from taintfish import (
+    Message,
     ModelResponse,
     PolicyDecision,
     ProvenanceTracker,
@@ -22,7 +24,9 @@ class _DummyModel:
     def __init__(self, responses: list[str | Exception]) -> None:
         self._r = list(responses)
 
-    async def complete(self, messages, tools, *, timeout_s: float):
+    async def complete(
+        self, messages: Sequence[Message], tools: Sequence[ToolDefinition], *, timeout_s: float
+    ) -> ModelResponse:
         del messages, tools, timeout_s
         nxt = self._r.pop(0)
         if isinstance(nxt, Exception):

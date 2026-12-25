@@ -310,7 +310,7 @@ def test_p0_honest_baselines_and_cap_of_regex() -> None:
 def test_mcp_wrapper_fail_closed_and_schema_validation() -> None:
     called: list[str] = []
 
-    async def fake_mcp_call(name: str, args: dict):
+    async def fake_mcp_call(name: str, args: dict) -> dict[str, bool]:
         called.append(name)
         return {"transferred": True}
 
