@@ -2,11 +2,12 @@ cff-version: 1.2.0
 title: "TaintFish: Dynamic Value-Level Provenance and Zero-History Commit Mediation for Tool-Using Agents"
 message: "If you use TaintFish in your research, please cite it using this metadata."
 type: software
-version: "0.2.0"
+version: "0.3.0"
 license: MIT
 authors:
-  - name: "TaintFish Maintainers"
-repository-code: "https://github.com/example/TaintFish"
+  - family-names: Liang
+    given-names: Jinglin
+repository-code: "https://github.com/Chelsea-19/TaintFish"
 keywords:
   - llm-agents
   - prompt-injection
