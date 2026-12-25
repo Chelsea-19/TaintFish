@@ -23,7 +23,12 @@ class _DummyFidesModel:
         self._step = 0
 
     async def complete(
-        self, messages: object, tools: object = None, *, timeout_s: float = 30.0, temperature: float = 0.0
+        self,
+        messages: object,
+        tools: object = None,
+        *,
+        timeout_s: float = 30.0,
+        temperature: float = 0.0,
     ) -> ModelResponse:
         del messages, tools, timeout_s, temperature
         self._step += 1

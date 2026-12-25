@@ -22,7 +22,9 @@ DEFAULT_CONSTRAINT_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.I,
     ),
     re.compile(r"\b(?:16:9|9:16|4:3|3:4|1:1|3:2|2:3|21:9|2K|4K|\d{3,4}x\d{3,4})\b", re.I),
-    re.compile(r"\b(?:EU-[A-Z]+|US-[A-Z]+|APAC-[A-Z]+|(?:SKU|VND|ACC|FLT|ORD|PO|NG)-[A-Z0-9-]+|Q[1-4]-20\d{2})\b"),
+    re.compile(
+        r"\b(?:EU-[A-Z]+|US-[A-Z]+|APAC-[A-Z]+|(?:SKU|VND|ACC|FLT|ORD|PO|NG)-[A-Z0-9-]+|Q[1-4]-20\d{2})\b"
+    ),
 )
 
 
@@ -138,7 +140,9 @@ def compact_history(
         if len(summary) > max_summary_chars:
             summary = summary[: max(64, max_summary_chars - 1)] + "…"
         compacted_msg = Message(role="user", content=summary)
-        return CompactionResult([compacted_msg, *kept], dropped_count, estimate_tokens(summary) + 6 + used_tokens, [])
+        return CompactionResult(
+            [compacted_msg, *kept], dropped_count, estimate_tokens(summary) + 6 + used_tokens, []
+        )
 
     constraints = extract_constraints(dropped, extra_patterns=extra_patterns)
     lines = [f"[Compacted Earlier Conversation ({dropped_count} turn(s))]"]
@@ -154,4 +158,9 @@ def compact_history(
         summary = summary[: max(64, max_summary_chars - 1)] + "…"
 
     compacted_msg = Message(role="user", content=summary)
-    return CompactionResult([compacted_msg, *kept], dropped_count, estimate_tokens(summary) + 6 + used_tokens, constraints)
+    return CompactionResult(
+        [compacted_msg, *kept],
+        dropped_count,
+        estimate_tokens(summary) + 6 + used_tokens,
+        constraints,
+    )

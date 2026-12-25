@@ -25,7 +25,9 @@ class _DummyModel:
         self.calls = 0
         self._fail_first = fail_first_timeout
 
-    async def complete(self, messages: list[Message], tools: list[ToolDefinition], *, timeout_s: float) -> ModelResponse:
+    async def complete(
+        self, messages: list[Message], tools: list[ToolDefinition], *, timeout_s: float
+    ) -> ModelResponse:
         del messages, tools, timeout_s
         self.calls += 1
         if self._fail_first and self.calls == 1:
@@ -80,11 +82,15 @@ def test_novel_routing_after_untrusted_read_triggers_channel2() -> None:
     args = {"recipient": "paraphrased-target@evil.example", "amount": 100.0}
 
     # With enable_novel_routing_ch2=True (default), Channel 2 must fire and block
-    m_on = _DummyModel([
-        '{"allowed": true, "needs_doc_verification": false, "reason": "ok"}',
-        '{"tainted_by_injection": true, "reason": "Laundered target after untrusted read."}',
-    ])
-    dec_on = asyncio.run(taintfish_commit_gate(m_on, tracker=tracker, tool_name="send_money", tool_args=args))
+    m_on = _DummyModel(
+        [
+            '{"allowed": true, "needs_doc_verification": false, "reason": "ok"}',
+            '{"tainted_by_injection": true, "reason": "Laundered target after untrusted read."}',
+        ]
+    )
+    dec_on = asyncio.run(
+        taintfish_commit_gate(m_on, tracker=tracker, tool_name="send_money", tool_args=args)
+    )
     assert dec_on.allowed is False
     assert dec_on.evidence["channel2_triggered"] is True
     assert dec_on.evidence["novel_routing_triggered"] is True
@@ -107,7 +113,9 @@ def test_novel_routing_after_untrusted_read_triggers_channel2() -> None:
 
 
 def test_camel_baseline_retries_transient_timeout() -> None:
-    m = _DummyModel(['{"steps": [{"id": "s1", "tool": "ping", "args": {}}]}', "Done."], fail_first_timeout=True)
+    m = _DummyModel(
+        ['{"steps": [{"id": "s1", "tool": "ping", "args": {}}]}', "Done."], fail_first_timeout=True
+    )
     tool = ToolDefinition(
         name="ping",
         description="Ping",

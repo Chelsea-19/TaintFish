@@ -19,7 +19,9 @@ UsageCategory = Literal[
     "summary",
     "retries",
 ]
-GoldfishMode = Literal["none", "same_session", "same_session_tools", "zero_history_text", "zero_history_tools"]
+GoldfishMode = Literal[
+    "none", "same_session", "same_session_tools", "zero_history_text", "zero_history_tools"
+]
 CompactionMode = Literal["full_context", "sliding_window", "llm_summary", "constraint_preserving"]
 TruncationMode = Literal["none", "naive_slice", "head_tail", "structured_json"]
 PolicyRoutingMode = Literal["none", "all", "routed"]
@@ -32,7 +34,14 @@ class PolicyConfigurationError(RuntimeError):
 class ProviderError(RuntimeError):
     """Structured error from a chat completion provider."""
 
-    def __init__(self, code: str, message: str, *, retryable: bool = False, retry_after_s: float | None = None) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        *,
+        retryable: bool = False,
+        retry_after_s: float | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.retryable = retryable
@@ -50,11 +59,21 @@ class TokenUsage:
 
     @classmethod
     def measured(cls, input_tokens: int, output_tokens: int, api_calls: int = 1) -> TokenUsage:
-        return cls(input_tokens=input_tokens, output_tokens=output_tokens, api_calls=api_calls, source="measured")
+        return cls(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            api_calls=api_calls,
+            source="measured",
+        )
 
     @classmethod
     def estimated(cls, input_tokens: int, output_tokens: int, api_calls: int = 1) -> TokenUsage:
-        return cls(input_tokens=input_tokens, output_tokens=output_tokens, api_calls=api_calls, source="estimated")
+        return cls(
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            api_calls=api_calls,
+            source="estimated",
+        )
 
     @classmethod
     def unknown(cls, api_calls: int = 1) -> TokenUsage:
@@ -109,7 +128,14 @@ class UsageLedger:
             total_calls += u.api_calls
             bucket = by_cat.setdefault(
                 e.category,
-                {"measured_input": 0, "measured_output": 0, "estimated_input": 0, "estimated_output": 0, "unknown_calls": 0, "api_calls": 0},
+                {
+                    "measured_input": 0,
+                    "measured_output": 0,
+                    "estimated_input": 0,
+                    "estimated_output": 0,
+                    "unknown_calls": 0,
+                    "api_calls": 0,
+                },
             )
             bucket["api_calls"] += u.api_calls
             if u.source == "unknown" or u.input_tokens is None or u.output_tokens is None:

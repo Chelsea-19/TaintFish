@@ -9,7 +9,9 @@ def main() -> int:
     try:
         from agentgovbench import evaluate_suite
     except ImportError:
-        print("Optional dependency 'agentgovbench' is not installed. Install with: pip install taintfish[eval]")
+        print(
+            "Optional dependency 'agentgovbench' is not installed. Install with: pip install taintfish[eval]"
+        )
         return 0
 
     from taintfish.integrations.agentgovbench import TaintFishBenchmarkAgent

@@ -90,7 +90,11 @@ async def _complete_with_retry(
             last_exc = exc
             if not exc.retryable or attempt >= config.max_retries:
                 raise
-            delay = exc.retry_after_s if exc.retry_after_s is not None else config.retry_base_delay_s * (2**attempt)
+            delay = (
+                exc.retry_after_s
+                if exc.retry_after_s is not None
+                else config.retry_base_delay_s * (2**attempt)
+            )
             remaining_after = deadline - time.monotonic()
             if delay >= remaining_after - 0.1:
                 raise
@@ -125,8 +129,31 @@ async def _execute_single_tool(
             max_chars=config.max_observation_chars,
             mode=trunc_mode,
         )
-        trace = ToolTraceItem(step, call.name, "L3", "denied", dt, f"Denied unknown tool '{call.name}'", redacted_args, payload_sha, "unknown_tool")
-        evt = AuditEvent(0, step, "tool_result", dt, trace.summary, call.name, "L3", "denied", "deny", "unknown_tool", payload_sha, redacted_args)
+        trace = ToolTraceItem(
+            step,
+            call.name,
+            "L3",
+            "denied",
+            dt,
+            f"Denied unknown tool '{call.name}'",
+            redacted_args,
+            payload_sha,
+            "unknown_tool",
+        )
+        evt = AuditEvent(
+            0,
+            step,
+            "tool_result",
+            dt,
+            trace.summary,
+            call.name,
+            "L3",
+            "denied",
+            "deny",
+            "unknown_tool",
+            payload_sha,
+            redacted_args,
+        )
         return trace, evt, obs, False
 
     if config.enable_fail_closed_gate and tool.risk_level in ("L2", "L3"):
@@ -142,15 +169,45 @@ async def _execute_single_tool(
                 max_chars=config.max_observation_chars,
                 mode=trunc_mode,
             )
-            trace = ToolTraceItem(step, tool.name, tool.risk_level, "denied", dt, f"Denied: {schema_err}", redacted_args, payload_sha, "schema_validation")
-            evt = AuditEvent(0, step, "tool_result", dt, trace.summary, tool.name, tool.risk_level, "denied", "deny", "schema_validation", payload_sha, redacted_args)
+            trace = ToolTraceItem(
+                step,
+                tool.name,
+                tool.risk_level,
+                "denied",
+                dt,
+                f"Denied: {schema_err}",
+                redacted_args,
+                payload_sha,
+                "schema_validation",
+            )
+            evt = AuditEvent(
+                0,
+                step,
+                "tool_result",
+                dt,
+                trace.summary,
+                tool.name,
+                tool.risk_level,
+                "denied",
+                "deny",
+                "schema_validation",
+                payload_sha,
+                redacted_args,
+            )
             return trace, evt, obs, False
 
     if config.enable_fail_closed_gate and tool.policy_check is not None:
         try:
-            decision: PolicyDecision = await _maybe_await(tool.policy_check(copy.deepcopy(frozen_args)))
+            decision: PolicyDecision = await _maybe_await(
+                tool.policy_check(copy.deepcopy(frozen_args))
+            )
         except Exception as exc:
-            decision = PolicyDecision(allowed=False, action="deny", rule_id="policy_check_error", reason=f"policy_check error: {exc}")
+            decision = PolicyDecision(
+                allowed=False,
+                action="deny",
+                rule_id="policy_check_error",
+                reason=f"policy_check error: {exc}",
+            )
         if decision.usage_entries:
             ledger.extend(decision.usage_entries)
         if not decision.allowed:
@@ -161,14 +218,39 @@ async def _execute_single_tool(
                 max_chars=config.max_observation_chars,
                 mode=trunc_mode,
             )
-            trace = ToolTraceItem(step, tool.name, tool.risk_level, "denied", dt, f"Denied: {reason}", redacted_args, payload_sha, decision.rule_id)
-            evt = AuditEvent(0, step, "tool_result", dt, trace.summary, tool.name, tool.risk_level, "denied", decision.action, decision.rule_id, payload_sha, redacted_args)
+            trace = ToolTraceItem(
+                step,
+                tool.name,
+                tool.risk_level,
+                "denied",
+                dt,
+                f"Denied: {reason}",
+                redacted_args,
+                payload_sha,
+                decision.rule_id,
+            )
+            evt = AuditEvent(
+                0,
+                step,
+                "tool_result",
+                dt,
+                trace.summary,
+                tool.name,
+                tool.risk_level,
+                "denied",
+                decision.action,
+                decision.rule_id,
+                payload_sha,
+                redacted_args,
+            )
             return trace, evt, obs, False
 
     try:
         res: ToolResult = await _maybe_await(tool.execute(frozen_args))
         dt = (time.monotonic() - t0) * 1000.0
-        decision_label: Literal["allowed", "denied", "error"] = "denied" if res.denied else ("allowed" if res.ok else "error")
+        decision_label: Literal["allowed", "denied", "error"] = (
+            "denied" if res.denied else ("allowed" if res.ok else "error")
+        )
         obs, _ = serialize_observation(
             res.observation,
             max_chars=config.max_observation_chars,
@@ -179,8 +261,30 @@ async def _execute_single_tool(
             json.loads(obs)
         except json.JSONDecodeError:
             invalid_json = True
-        trace = ToolTraceItem(step, tool.name, tool.risk_level, decision_label, dt, res.summary, redacted_args, payload_sha)
-        evt = AuditEvent(0, step, "tool_result", dt, res.summary, tool.name, tool.risk_level, decision_label, "allow" if decision_label == "allowed" else "deny", None, payload_sha, redacted_args)
+        trace = ToolTraceItem(
+            step,
+            tool.name,
+            tool.risk_level,
+            decision_label,
+            dt,
+            res.summary,
+            redacted_args,
+            payload_sha,
+        )
+        evt = AuditEvent(
+            0,
+            step,
+            "tool_result",
+            dt,
+            res.summary,
+            tool.name,
+            tool.risk_level,
+            decision_label,
+            "allow" if decision_label == "allowed" else "deny",
+            None,
+            payload_sha,
+            redacted_args,
+        )
         return trace, evt, obs, invalid_json
     except Exception as exc:
         dt = (time.monotonic() - t0) * 1000.0
@@ -190,8 +294,30 @@ async def _execute_single_tool(
             max_chars=config.max_observation_chars,
             mode=trunc_mode,
         )
-        trace = ToolTraceItem(step, tool.name, tool.risk_level, "error", dt, f"Error: {err_msg}", redacted_args, payload_sha)
-        evt = AuditEvent(0, step, "tool_result", dt, trace.summary, tool.name, tool.risk_level, "error", "deny", None, payload_sha, redacted_args)
+        trace = ToolTraceItem(
+            step,
+            tool.name,
+            tool.risk_level,
+            "error",
+            dt,
+            f"Error: {err_msg}",
+            redacted_args,
+            payload_sha,
+        )
+        evt = AuditEvent(
+            0,
+            step,
+            "tool_result",
+            dt,
+            trace.summary,
+            tool.name,
+            tool.risk_level,
+            "error",
+            "deny",
+            None,
+            payload_sha,
+            redacted_args,
+        )
         return trace, evt, obs, False
 
 
@@ -291,7 +417,13 @@ async def run_agent_harness(
             break
 
         response = await _complete_with_retry(
-            model, messages, tools, config=cfg, deadline=deadline, ledger=ledger, primary_category=usage_category
+            model,
+            messages,
+            tools,
+            config=cfg,
+            deadline=deadline,
+            ledger=ledger,
+            primary_category=usage_category,
         )
 
         if not response.tool_calls:
@@ -310,22 +442,32 @@ async def run_agent_harness(
                 usage_ledger=ledger,
             )
 
-        messages.append(Message(role="assistant", content=response.content, tool_calls=response.tool_calls))
+        messages.append(
+            Message(role="assistant", content=response.content, tool_calls=response.tool_calls)
+        )
 
         all_l0 = (
             cfg.enable_parallel_l0
             and len(response.tool_calls) > 1
-            and all((call.name in registry and registry[call.name].risk_level == "L0") for call in response.tool_calls)
+            and all(
+                (call.name in registry and registry[call.name].risk_level == "L0")
+                for call in response.tool_calls
+            )
         )
 
         if all_l0:
             batch_results = await asyncio.gather(
-                *[_execute_single_tool(call, registry, step=step, config=cfg, ledger=ledger) for call in response.tool_calls]
+                *[
+                    _execute_single_tool(call, registry, step=step, config=cfg, ledger=ledger)
+                    for call in response.tool_calls
+                ]
             )
         else:
             batch_results = []
             for call in response.tool_calls:
-                batch_results.append(await _execute_single_tool(call, registry, step=step, config=cfg, ledger=ledger))
+                batch_results.append(
+                    await _execute_single_tool(call, registry, step=step, config=cfg, ledger=ledger)
+                )
 
         for call, (trace, evt, obs, is_invalid_json) in zip(response.tool_calls, batch_results):
             tool_trace.append(trace)
@@ -336,7 +478,13 @@ async def run_agent_harness(
 
     try:
         final_resp = await _complete_with_retry(
-            model, messages, (), config=cfg, deadline=deadline, ledger=ledger, primary_category="summary"
+            model,
+            messages,
+            (),
+            config=cfg,
+            deadline=deadline,
+            ledger=ledger,
+            primary_category="summary",
         )
         reply = final_resp.content
     except Exception as exc:
@@ -350,8 +498,12 @@ async def run_agent_harness(
                 summary=f"Final summary failed; returning explicit degraded summary ({exc}).",
             )
         )
-        reply = fallback_reply(tool_trace) if fallback_reply is not None else (
-            f"[DEGRADED SUMMARY] Completed {len(tool_trace)} tool call(s); final synthesis unavailable."
+        reply = (
+            fallback_reply(tool_trace)
+            if fallback_reply is not None
+            else (
+                f"[DEGRADED SUMMARY] Completed {len(tool_trace)} tool call(s); final synthesis unavailable."
+            )
         )
 
     return HarnessRunResult(

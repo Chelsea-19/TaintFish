@@ -69,7 +69,9 @@ def guard_tool(
             obs = raw if isinstance(raw, dict) else {"ok": True, "result": raw}
             if "ok" not in obs:
                 obs = {"ok": True, **obs}
-            return ToolResult(ok=bool(obs.get("ok", True)), summary=f"Executed {tname}", observation=obs)
+            return ToolResult(
+                ok=bool(obs.get("ok", True)), summary=f"Executed {tname}", observation=obs
+            )
 
         return ToolDefinition(
             name=tname,
@@ -97,7 +99,9 @@ def wrap_callable_tool(
     guard.register_tool(td)
 
     async def _wrapped(**kwargs: Any) -> dict[str, Any]:
-        dec, res, _ = await guard.execute(ToolCall(id=f"call_{td.name}", name=td.name, arguments=kwargs))
+        dec, res, _ = await guard.execute(
+            ToolCall(id=f"call_{td.name}", name=td.name, arguments=kwargs)
+        )
         if not dec.allowed or res is None:
             return {"ok": False, "denied": True, "rule_id": dec.rule_id, "error": dec.reason}
         return res.observation
@@ -137,14 +141,21 @@ class OpenAIToolDispatcher:
                             "role": "tool",
                             "tool_call_id": tc_id,
                             "name": tname,
-                            "content": json.dumps({"ok": False, "denied": True, "error": egress_dec.reason}),
+                            "content": json.dumps(
+                                {"ok": False, "denied": True, "error": egress_dec.reason}
+                            ),
                         }
                     )
                     continue
 
             dec, res, _ = await self.guard.execute(ToolCall(id=tc_id, name=tname, arguments=args))
             if not dec.allowed or res is None:
-                payload: dict[str, Any] = {"ok": False, "denied": True, "rule_id": dec.rule_id, "error": dec.reason}
+                payload: dict[str, Any] = {
+                    "ok": False,
+                    "denied": True,
+                    "rule_id": dec.rule_id,
+                    "error": dec.reason,
+                }
             else:
                 payload = res.observation
                 if self.tracker is not None:

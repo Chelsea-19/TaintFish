@@ -74,7 +74,9 @@ class TaintFishGuard:
             if dec.usage_entries:
                 self.usage_ledger.extend(dec.usage_entries)
             return dec
-        return PolicyDecision(allowed=True, action="allow", rule_id="guard.l0_read", reason="Read-only L0 tool.")
+        return PolicyDecision(
+            allowed=True, action="allow", rule_id="guard.l0_read", reason="Read-only L0 tool."
+        )
 
     async def execute(self, call: ToolCall) -> tuple[PolicyDecision, ToolResult | None, AuditEvent]:
         t0 = time.monotonic()

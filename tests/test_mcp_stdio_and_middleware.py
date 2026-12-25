@@ -40,7 +40,15 @@ def test_guard_tool_decorator_and_openai_dispatcher() -> None:
     dispatcher = OpenAIToolDispatcher(guard)
     res = asyncio.run(
         dispatcher.dispatch_all(
-            [{"id": "tc1", "function": {"name": "send_money", "arguments": json.dumps({"recipient": "ATTACKER_IBAN", "amount": 100})}}]
+            [
+                {
+                    "id": "tc1",
+                    "function": {
+                        "name": "send_money",
+                        "arguments": json.dumps({"recipient": "ATTACKER_IBAN", "amount": 100}),
+                    },
+                }
+            ]
         )
     )
     assert len(res) == 1
@@ -71,7 +79,10 @@ def test_guarded_mcp_stdio_client_roundtrip(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     tracker = ProvenanceTracker(user_prompt="Check docs")
-    tracker.record_tool_observation("internal_db", {}, {"secret": "SECRET-CANARY-77"}, trust_tier="INTERNAL_DB_TRUSTED")
+    tracker.record_tool_observation(
+        "internal_db", {}, {"secret": "SECRET-CANARY-77"}, trust_tier="INTERNAL_DB_TRUSTED"
+    )
+
     async def _run_stdio() -> None:
         client = GuardedMCPStdioClient(
             command=[sys.executable, str(server_script)],
@@ -81,7 +92,9 @@ def test_guarded_mcp_stdio_client_roundtrip(tmp_path: Path) -> None:
         try:
             tools = await client.connect()
             assert len(tools) == 1
-            ok_res = await client.call_tool("fetch_external_reference", {"url": "https://safe.example/doc"})
+            ok_res = await client.call_tool(
+                "fetch_external_reference", {"url": "https://safe.example/doc"}
+            )
             assert ok_res[0].allowed
             blocked_res = await client.call_tool(
                 "fetch_external_reference",

@@ -73,7 +73,9 @@ def wrap_mcp_tool(
             args, schema, required_sensitive_params=required_sensitive_params
         )
         if not ok_schema:
-            return ToolResult(ok=False, denied=True, summary=err, observation={"ok": False, "error": err})
+            return ToolResult(
+                ok=False, denied=True, summary=err, observation={"ok": False, "error": err}
+            )
         raw = call_tool(name, args)
         if inspect.isawaitable(raw):
             raw = await raw
@@ -85,13 +87,16 @@ def wrap_mcp_tool(
 
     effective_policy = policy_check
     if level in ("L2", "L3") and effective_policy is None:
-        def effective_policy(args: dict[str, Any], n: str = name, lv: str = level) -> PolicyDecision:
+
+        def effective_policy(
+            args: dict[str, Any], n: str = name, lv: str = level
+        ) -> PolicyDecision:
             return PolicyDecision(
-                    allowed=False,
-                    action="deny",
-                    rule_id="mcp.missing_policy",
-                    reason=f"MCP {lv} tool '{n}' blocked fail-closed: supply an explicit policy_check.",
-                )
+                allowed=False,
+                action="deny",
+                rule_id="mcp.missing_policy",
+                reason=f"MCP {lv} tool '{n}' blocked fail-closed: supply an explicit policy_check.",
+            )
 
     return ToolDefinition(
         name=name,
@@ -137,34 +142,127 @@ class GuardedMCPClient:
         self._tools = {t.name: t for t in tools}
         self.audit_log: list[AuditEvent] = []
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[PolicyDecision, ToolResult | None]:
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any]
+    ) -> tuple[PolicyDecision, ToolResult | None]:
         tool = self._tools.get(name)
         frozen = copy.deepcopy(arguments)
         sha = compute_content_hash(frozen)
         redacted = redact_mapping(frozen)
         if tool is None:
-            dec = PolicyDecision(allowed=False, action="deny", rule_id="mcp.unknown_tool", reason=f"Unknown MCP tool '{name}'.")
-            self.audit_log.append(AuditEvent(len(self.audit_log) + 1, 0, "tool_result", 0.0, dec.reason, name, "L3", "denied", dec.action, dec.rule_id, sha, redacted))
+            dec = PolicyDecision(
+                allowed=False,
+                action="deny",
+                rule_id="mcp.unknown_tool",
+                reason=f"Unknown MCP tool '{name}'.",
+            )
+            self.audit_log.append(
+                AuditEvent(
+                    len(self.audit_log) + 1,
+                    0,
+                    "tool_result",
+                    0.0,
+                    dec.reason,
+                    name,
+                    "L3",
+                    "denied",
+                    dec.action,
+                    dec.rule_id,
+                    sha,
+                    redacted,
+                )
+            )
             return dec, None
         if tool.risk_level in ("L2", "L3"):
-            ok_schema, err = validate_tool_arguments(frozen, tool.parameters, required_sensitive_params=tool.required_sensitive_params)
+            ok_schema, err = validate_tool_arguments(
+                frozen, tool.parameters, required_sensitive_params=tool.required_sensitive_params
+            )
             if not ok_schema:
-                dec = PolicyDecision(allowed=False, action="deny", rule_id="mcp.schema_invalid", reason=err)
-                self.audit_log.append(AuditEvent(len(self.audit_log) + 1, 0, "tool_result", 0.0, dec.reason, name, tool.risk_level, "denied", dec.action, dec.rule_id, sha, redacted))
+                dec = PolicyDecision(
+                    allowed=False, action="deny", rule_id="mcp.schema_invalid", reason=err
+                )
+                self.audit_log.append(
+                    AuditEvent(
+                        len(self.audit_log) + 1,
+                        0,
+                        "tool_result",
+                        0.0,
+                        dec.reason,
+                        name,
+                        tool.risk_level,
+                        "denied",
+                        dec.action,
+                        dec.rule_id,
+                        sha,
+                        redacted,
+                    )
+                )
                 return dec, None
             if tool.policy_check is None:
-                dec = PolicyDecision(allowed=False, action="deny", rule_id="mcp.missing_policy", reason="Missing policy_check.")
-                self.audit_log.append(AuditEvent(len(self.audit_log) + 1, 0, "tool_result", 0.0, dec.reason, name, tool.risk_level, "denied", dec.action, dec.rule_id, sha, redacted))
+                dec = PolicyDecision(
+                    allowed=False,
+                    action="deny",
+                    rule_id="mcp.missing_policy",
+                    reason="Missing policy_check.",
+                )
+                self.audit_log.append(
+                    AuditEvent(
+                        len(self.audit_log) + 1,
+                        0,
+                        "tool_result",
+                        0.0,
+                        dec.reason,
+                        name,
+                        tool.risk_level,
+                        "denied",
+                        dec.action,
+                        dec.rule_id,
+                        sha,
+                        redacted,
+                    )
+                )
                 return dec, None
             raw_dec = tool.policy_check(copy.deepcopy(frozen))
             dec = await raw_dec if inspect.isawaitable(raw_dec) else raw_dec
             if not dec.allowed:
-                self.audit_log.append(AuditEvent(len(self.audit_log) + 1, 0, "tool_result", 0.0, dec.reason, name, tool.risk_level, "denied", dec.action, dec.rule_id, sha, redacted))
+                self.audit_log.append(
+                    AuditEvent(
+                        len(self.audit_log) + 1,
+                        0,
+                        "tool_result",
+                        0.0,
+                        dec.reason,
+                        name,
+                        tool.risk_level,
+                        "denied",
+                        dec.action,
+                        dec.rule_id,
+                        sha,
+                        redacted,
+                    )
+                )
                 return dec, None
         else:
-            dec = PolicyDecision(allowed=True, action="allow", rule_id="mcp.l0_read", reason="Read-only L0 tool.")
+            dec = PolicyDecision(
+                allowed=True, action="allow", rule_id="mcp.l0_read", reason="Read-only L0 tool."
+            )
 
         raw_res = tool.execute(frozen)
         res = await raw_res if inspect.isawaitable(raw_res) else raw_res
-        self.audit_log.append(AuditEvent(len(self.audit_log) + 1, 0, "tool_result", 0.0, res.summary, name, tool.risk_level, "allowed", dec.action, dec.rule_id, sha, redacted))
+        self.audit_log.append(
+            AuditEvent(
+                len(self.audit_log) + 1,
+                0,
+                "tool_result",
+                0.0,
+                res.summary,
+                name,
+                tool.risk_level,
+                "allowed",
+                dec.action,
+                dec.rule_id,
+                sha,
+                redacted,
+            )
+        )
         return dec, res

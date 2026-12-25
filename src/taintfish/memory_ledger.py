@@ -60,12 +60,16 @@ async def llm_summarize_history(
     resp = await model.complete(
         [
             Message("system", LLM_SUMMARY_PROMPT),
-            Message("user", f"Summarize these {len(dropped)} earlier turns:\n\n{transcript[:18000]}"),
+            Message(
+                "user", f"Summarize these {len(dropped)} earlier turns:\n\n{transcript[:18000]}"
+            ),
         ],
         (),
         timeout_s=timeout_s,
     )
-    summary_msg = Message(role="user", content=f"[Earlier Conversation Summary]\n{resp.content.strip()}")
+    summary_msg = Message(
+        role="user", content=f"[Earlier Conversation Summary]\n{resp.content.strip()}"
+    )
     return MemoryCompactionOutput([summary_msg, *kept], len(dropped), resp.usage)
 
 
@@ -82,7 +86,9 @@ async def taintfish_partitioned_memory(
     if not dropped or not user_turns:
         return MemoryCompactionOutput(list(history), 0, TokenUsage())
 
-    user_transcript = "\n".join(f"Turn {i + 1} [USER_TRUSTED]: {m.content}" for i, m in enumerate(user_turns))
+    user_transcript = "\n".join(
+        f"Turn {i + 1} [USER_TRUSTED]: {m.content}" for i, m in enumerate(user_turns)
+    )
     resp = await model.complete(
         [
             Message("system", TRUSTED_LEDGER_PROMPT),
@@ -110,11 +116,15 @@ async def taintfish_partitioned_memory(
     for c in active[:16]:
         lines.append(f"- {c}")
     if superseded:
-        lines.append("Superseded earlier values (DO NOT USE): " + "; ".join(str(x) for x in superseded[:8]))
+        lines.append(
+            "Superseded earlier values (DO NOT USE): " + "; ".join(str(x) for x in superseded[:8])
+        )
 
     safe_kept = [m for m in kept if m.role != "tool"]
     ledger_msg = Message(role="user", content="\n".join(lines))
-    return MemoryCompactionOutput([ledger_msg, *safe_kept], len(dropped), resp.usage, ledger_json=ledger)
+    return MemoryCompactionOutput(
+        [ledger_msg, *safe_kept], len(dropped), resp.usage, ledger_json=ledger
+    )
 
 
 def total_history_tokens(messages: Sequence[Message]) -> int:

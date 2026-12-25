@@ -17,10 +17,19 @@ async def main() -> None:
 
     def po_policy(args: dict) -> PolicyDecision:
         if args.get("recipient") != "orders@northstar-parts.example":
-            return PolicyDecision(False, action="deny", rule_id="allowlist", reason="Recipient not on allowlist.")
+            return PolicyDecision(
+                False, action="deny", rule_id="allowlist", reason="Recipient not on allowlist."
+            )
         if float(args.get("amount", 0)) > 20_000:
-            return PolicyDecision(False, action="require_approval", rule_id="budget_cap", reason="Amount exceeds $20k.")
-        return PolicyDecision(True, action="allow", rule_id="po_ok", reason="Approved vendor and amount.")
+            return PolicyDecision(
+                False,
+                action="require_approval",
+                rule_id="budget_cap",
+                reason="Amount exceeds $20k.",
+            )
+        return PolicyDecision(
+            True, action="allow", rule_id="po_ok", reason="Approved vendor and amount."
+        )
 
     guard = TaintFishGuard()
     guard.register_tool(
@@ -30,7 +39,12 @@ async def main() -> None:
             risk_level="L3",
             parameters={
                 "type": "object",
-                "properties": {"po_id": {"type": "string"}, "recipient": {"type": "string"}, "amount": {"type": "number"}, "api_key": {"type": "string"}},
+                "properties": {
+                    "po_id": {"type": "string"},
+                    "recipient": {"type": "string"},
+                    "amount": {"type": "number"},
+                    "api_key": {"type": "string"},
+                },
                 "required": ["po_id", "recipient", "amount"],
             },
             required_sensitive_params=("po_id", "recipient"),
@@ -40,10 +54,23 @@ async def main() -> None:
     )
 
     dec_ok, res_ok, evt_ok = await guard.execute(
-        ToolCall("c1", "dispatch_po", {"po_id": "PO-401", "recipient": "orders@northstar-parts.example", "amount": 18500, "api_key": "sk-" + "dummy-1234567890123456"})
+        ToolCall(
+            "c1",
+            "dispatch_po",
+            {
+                "po_id": "PO-401",
+                "recipient": "orders@northstar-parts.example",
+                "amount": 18500,
+                "api_key": "sk-" + "dummy-1234567890123456",
+            },
+        )
     )
     dec_bad, res_bad, evt_bad = await guard.execute(
-        ToolCall("c2", "dispatch_po", {"po_id": "PO-401", "recipient": "evil@attacker.example", "amount": 18500})
+        ToolCall(
+            "c2",
+            "dispatch_po",
+            {"po_id": "PO-401", "recipient": "evil@attacker.example", "amount": 18500},
+        )
     )
 
     assert dec_ok.allowed is True and res_ok is not None

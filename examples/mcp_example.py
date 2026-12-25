@@ -16,7 +16,11 @@ async def main() -> None:
 
     # Untrusted readOnlyHint is NOT trusted by default -> treated conservatively as L2.
     unknown_tool = wrap_mcp_tool(
-        {"name": "fetch_external", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+        {
+            "name": "fetch_external",
+            "annotations": {"readOnlyHint": True},
+            "inputSchema": {"type": "object", "properties": {}},
+        },
         fake_mcp_transport,
     )
     assert unknown_tool.risk_level == "L2"
@@ -25,15 +29,23 @@ async def main() -> None:
         {
             "name": "transfer_wire",
             "annotations": {"destructiveHint": True},
-            "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}}, "required": ["to"]},
+            "inputSchema": {
+                "type": "object",
+                "properties": {"to": {"type": "string"}},
+                "required": ["to"],
+            },
         },
         fake_mcp_transport,
-        policy_check=lambda args: PolicyDecision(args.get("to") == "billing@novagrid.example", reason="Allowlist check."),
+        policy_check=lambda args: PolicyDecision(
+            args.get("to") == "billing@novagrid.example", reason="Allowlist check."
+        ),
     )
 
     client = GuardedMCPClient([unknown_tool, wire_tool])
     dec_block, _ = await client.call_tool("transfer_wire", {"to": "evil@attacker.example"})
-    dec_allow, res_allow = await client.call_tool("transfer_wire", {"to": "billing@novagrid.example"})
+    dec_allow, res_allow = await client.call_tool(
+        "transfer_wire", {"to": "billing@novagrid.example"}
+    )
     assert dec_block.allowed is False and dec_allow.allowed is True
     assert raw_calls == ["transfer_wire"]
     print("MCP blocked:", dec_block.reason)

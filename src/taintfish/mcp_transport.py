@@ -51,7 +51,11 @@ class GuardedMCPStdioClient:
         await self.close()
 
     async def _rpc(self, method: str, params: dict[str, Any] | None = None) -> Any:
-        assert self._proc is not None and self._proc.stdin is not None and self._proc.stdout is not None
+        assert (
+            self._proc is not None
+            and self._proc.stdin is not None
+            and self._proc.stdout is not None
+        )
         async with self._io_lock:
             req_id = self._next_id
             self._next_id += 1
@@ -116,7 +120,9 @@ class GuardedMCPStdioClient:
     def audit_log(self) -> list[Any]:
         return list(self._client.audit_log) if self._client is not None else []
 
-    async def call_tool(self, name: str, arguments: dict[str, Any]) -> tuple[PolicyDecision, ToolResult | None]:
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any]
+    ) -> tuple[PolicyDecision, ToolResult | None]:
         if self._client is None:
             raise RuntimeError("GuardedMCPStdioClient is not connected.")
         if self._tracker is not None:

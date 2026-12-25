@@ -50,7 +50,10 @@ def validate_tool_arguments(
         if key in props and isinstance(props[key], dict):
             expected = props[key].get("type")
             if isinstance(expected, str) and not _matches_type(val, expected):
-                return False, f"Parameter '{key}' expected type '{expected}', got {type(val).__name__}."
+                return (
+                    False,
+                    f"Parameter '{key}' expected type '{expected}', got {type(val).__name__}.",
+                )
 
     return True, ""
 

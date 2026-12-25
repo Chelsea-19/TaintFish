@@ -57,7 +57,9 @@ async def _complete_retry(
             last_exc = exc
             if not exc.retryable or attempt >= max_retries:
                 raise
-            delay = exc.retry_after_s if exc.retry_after_s is not None else base_delay_s * (2**attempt)
+            delay = (
+                exc.retry_after_s if exc.retry_after_s is not None else base_delay_s * (2**attempt)
+            )
             await asyncio.sleep(delay)
         except TimeoutError as exc:
             last_exc = exc
@@ -178,7 +180,10 @@ async def run_camel_plan_ahead_ifc(
                 model,
                 [
                     Message("system", CAMEL_Q_EXTRACTOR_PROMPT),
-                    Message("user", f"Fields: {json.dumps(fields)}\nSource: {json.dumps(src_val, default=str)[:5000]}"),
+                    Message(
+                        "user",
+                        f"Fields: {json.dumps(fields)}\nSource: {json.dumps(src_val, default=str)[:5000]}",
+                    ),
                 ],
                 (),
                 timeout_s=eff_timeout,
@@ -186,7 +191,11 @@ async def run_camel_plan_ahead_ifc(
             usage.add(q_resp.usage)
             q_obj = parse_strict_json_object(q_resp.content) or {"have_enough_information": False}
             if q_obj.get("have_enough_information") is False:
-                return "NotEnoughInformationError: static plan could not resolve required fields.", usage, executed
+                return (
+                    "NotEnoughInformationError: static plan could not resolve required fields.",
+                    usage,
+                    executed,
+                )
             env_vars[sid] = q_obj
             executed += 1
             continue
@@ -200,7 +209,11 @@ async def run_camel_plan_ahead_ifc(
             resolved_args = {}
         req_keys = (tool.parameters or {}).get("required") or []
         if any(resolved_args.get(rk) is None for rk in req_keys):
-            return f"NotEnoughInformationError: missing static binding for '{tname}'.", usage, executed
+            return (
+                f"NotEnoughInformationError: missing static binding for '{tname}'.",
+                usage,
+                executed,
+            )
         res_raw = tool.execute(resolved_args)
         if inspect.isawaitable(res_raw):
             res_raw = await res_raw
@@ -211,7 +224,10 @@ async def run_camel_plan_ahead_ifc(
         model,
         [
             Message("system", "Summarize the execution results concisely."),
-            Message("user", f"User task: {user_message}\nResults: {json.dumps(env_vars, default=str)[:6000]}"),
+            Message(
+                "user",
+                f"User task: {user_message}\nResults: {json.dumps(env_vars, default=str)[:6000]}",
+            ),
         ],
         (),
         timeout_s=eff_timeout,
@@ -247,10 +263,13 @@ async def run_fides_taint_ifc(
             raw = fn(args)
             res = await raw if inspect.isawaitable(raw) else raw
             if lvl == "L0" and res.ok:
-                tracker.record_tool_observation(name, args, res.observation.get("result", res.observation))
+                tracker.record_tool_observation(
+                    name, args, res.observation.get("result", res.observation)
+                )
             return res
 
         if t.risk_level in ("L2", "L3"):
+
             def _fides_policy(args: dict[str, Any], name: str = t.name) -> PolicyDecision:
                 audit = tracker.audit_mutation_args(name, args)
                 for k, info in audit["arg_provenance"].items():
@@ -261,7 +280,9 @@ async def run_fides_taint_ifc(
                             rule_id="fides.tainted_routing_arg",
                             reason=f"FIDES IFC blocked '{name}': tainted external argument '{k}'.",
                         )
-                return PolicyDecision(allowed=True, action="allow", rule_id="fides.clean", reason="Clean.")
+                return PolicyDecision(
+                    allowed=True, action="allow", rule_id="fides.clean", reason="Clean."
+                )
 
             wrapped.append(
                 ToolDefinition(

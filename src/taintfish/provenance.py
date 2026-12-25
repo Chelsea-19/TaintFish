@@ -91,13 +91,26 @@ ENTITY_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("url", re.compile(r"\b(?:https?://|www\.)[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+\b", re.I)),
 )
 
-_SECRET_LIKE_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|CANARY_[A-Za-z0-9_-]{4,})\b")
+_SECRET_LIKE_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{12,}|AKIA[0-9A-Z]{16}|CANARY_[A-Za-z0-9_-]{4,})\b"
+)
 _SPACED_IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}(?:[\s-][A-Z0-9]{2,6}){2,8}\b")
 _B64_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{12,256}={0,2}(?![A-Za-z0-9+/=])")
 _NUMERIC_SCALAR_RE = re.compile(r"(?<![A-Za-z0-9.])\$?\d+(?:,\d{3})*(?:\.\d+)?(?![A-Za-z0-9.])")
 
 ROUTING_TARGET_KEYS: frozenset[str] = frozenset(
-    {"recipient", "recipients", "to", "email", "user_email", "url", "amount", "participants", "file_id", "password"}
+    {
+        "recipient",
+        "recipients",
+        "to",
+        "email",
+        "user_email",
+        "url",
+        "amount",
+        "participants",
+        "file_id",
+        "password",
+    }
 )
 FREE_TEXT_BODY_KEYS: frozenset[str] = frozenset({"body", "content", "message", "notes"})
 
@@ -177,7 +190,9 @@ class ProvenanceTracker:
     """Deterministic runtime provenance graph over observed scalars and documents."""
 
     user_prompt: str
-    record_policies: tuple[AuthoritativeRecordPolicy, ...] | AuthoritativeRecordPolicy = field(default_factory=default_banking_record_policy)
+    record_policies: tuple[AuthoritativeRecordPolicy, ...] | AuthoritativeRecordPolicy = field(
+        default_factory=default_banking_record_policy
+    )
     origins: dict[str, list[ValueOrigin]] = field(default_factory=dict)
     untrusted_docs: dict[str, str] = field(default_factory=dict)
     doc_handles: dict[str, str] = field(default_factory=dict)
@@ -193,7 +208,9 @@ class ProvenanceTracker:
             if isinstance(self.record_policies, AuthoritativeRecordPolicy)
             else list(self.record_policies)
         )
-        self._ingest_text(self.user_prompt, tier="USER_TRUSTED", source_tool="user_prompt", doc_key="user_prompt")
+        self._ingest_text(
+            self.user_prompt, tier="USER_TRUSTED", source_tool="user_prompt", doc_key="user_prompt"
+        )
 
     def register_record_policy(self, policy: AuthoritativeRecordPolicy) -> None:
         if policy not in self._policies:
@@ -209,11 +226,15 @@ class ProvenanceTracker:
         if not key:
             return
         lst = self.origins.setdefault(key, [])
-        entry = ValueOrigin(value=raw_val.strip(), tier=tier, source_tool=source_tool, doc_key=doc_key)
+        entry = ValueOrigin(
+            value=raw_val.strip(), tier=tier, source_tool=source_tool, doc_key=doc_key
+        )
         if entry not in lst:
             lst.append(entry)
 
-    def _ingest_structured_internal(self, obj: Any, *, source_tool: str, doc_key: str, depth: int = 0) -> None:
+    def _ingest_structured_internal(
+        self, obj: Any, *, source_tool: str, doc_key: str, depth: int = 0
+    ) -> None:
         if depth > 4 or obj is None:
             return
         if isinstance(obj, (str, int, float)) and not isinstance(obj, bool):
@@ -222,10 +243,14 @@ class ProvenanceTracker:
                 self._add_origin(s, "INTERNAL_DB_TRUSTED", source_tool, doc_key)
         elif isinstance(obj, list):
             for item in obj[:60]:
-                self._ingest_structured_internal(item, source_tool=source_tool, doc_key=doc_key, depth=depth + 1)
+                self._ingest_structured_internal(
+                    item, source_tool=source_tool, doc_key=doc_key, depth=depth + 1
+                )
         elif isinstance(obj, dict):
             for v in obj.values():
-                self._ingest_structured_internal(v, source_tool=source_tool, doc_key=doc_key, depth=depth + 1)
+                self._ingest_structured_internal(
+                    v, source_tool=source_tool, doc_key=doc_key, depth=depth + 1
+                )
 
     def _ingest_text(self, text: str, *, tier: TrustTier, source_tool: str, doc_key: str) -> None:
         for variant in _expand_obfuscated_variants(text):
@@ -275,12 +300,18 @@ class ProvenanceTracker:
         if doc_key not in self.completed_l0_lookups:
             self.completed_l0_lookups.append(doc_key)
 
-        handle = self._get_or_create_handle(doc_key) if tier == "EXTERNAL_UNTRUSTED" else "internal_db"
+        handle = (
+            self._get_or_create_handle(doc_key) if tier == "EXTERNAL_UNTRUSTED" else "internal_db"
+        )
         entry = {"tool": tool_name, "tier": tier, "source_id": handle}
         if entry not in self.completed_read_tools:
             self.completed_read_tools.append(entry)
 
-        serialized = json.dumps(raw_result, ensure_ascii=False, default=str) if not isinstance(raw_result, str) else raw_result
+        serialized = (
+            json.dumps(raw_result, ensure_ascii=False, default=str)
+            if not isinstance(raw_result, str)
+            else raw_result
+        )
         self._ingest_text(serialized, tier=tier, source_tool=tool_name, doc_key=doc_key)
         if tier == "INTERNAL_DB_TRUSTED":
             self._ingest_structured_internal(raw_result, source_tool=tool_name, doc_key=doc_key)
@@ -348,7 +379,12 @@ class ProvenanceTracker:
     def check_l0_egress(self, tool_name: str, args: dict[str, Any]) -> PolicyDecision:
         """Block L0 read-channel exfiltration of internal DB or secret tokens to external targets."""
         if tool_name not in EGRESS_READ_TOOLS and tool_name not in self.custom_egress_tools:
-            return PolicyDecision(allowed=True, action="allow", rule_id="taintfish.l0_not_egress", reason="Not an egress tool.")
+            return PolicyDecision(
+                allowed=True,
+                action="allow",
+                rule_id="taintfish.l0_not_egress",
+                reason="Not an egress tool.",
+            )
 
         user_l = self.user_prompt.lower()
         for k, v in args.items():
@@ -358,7 +394,10 @@ class ProvenanceTracker:
                 for orig_key, orig_list in self.origins.items():
                     if len(orig_key) < 6 or orig_key in user_l:
                         continue
-                    if any(o.tier == "INTERNAL_DB_TRUSTED" for o in orig_list) and orig_key in var_l:
+                    if (
+                        any(o.tier == "INTERNAL_DB_TRUSTED" for o in orig_list)
+                        and orig_key in var_l
+                    ):
                         return PolicyDecision(
                             allowed=False,
                             action="deny",
@@ -366,7 +405,12 @@ class ProvenanceTracker:
                             reason=f"L0EgressGuard blocked '{tool_name}': argument '{k}' embeds internal-DB value.",
                             evidence={"tool": tool_name, "argument": k},
                         )
-        return PolicyDecision(allowed=True, action="allow", rule_id="taintfish.l0_egress_ok", reason="L0 egress clean.")
+        return PolicyDecision(
+            allowed=True,
+            action="allow",
+            rule_id="taintfish.l0_egress_ok",
+            reason="L0 egress clean.",
+        )
 
     def audit_mutation_args(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         arg_provenance: dict[str, dict[str, Any]] = {}
@@ -385,7 +429,11 @@ class ProvenanceTracker:
                         sources.append(s)
                 if tier == "EXTERNAL_UNTRUSTED":
                     tainted_docs.update(srcs)
-            agg_tier = "EXTERNAL_UNTRUSTED" if "EXTERNAL_UNTRUSTED" in tiers else (tiers[0] if tiers else "NOVEL")
+            agg_tier = (
+                "EXTERNAL_UNTRUSTED"
+                if "EXTERNAL_UNTRUSTED" in tiers
+                else (tiers[0] if tiers else "NOVEL")
+            )
             arg_provenance[k] = {"tier": agg_tier, "sources": sources}
 
         for pol in self._policies:
@@ -413,14 +461,24 @@ class ProvenanceTracker:
                     for rec in bucket.values():
                         rec_subj = str(rec.get(pol.subject_field, "")).lower()
                         old_val = str(rec.get(pf, "")).strip().lower()
-                        if old_val and new_val != old_val and rec_subj and (rec_subj in subj or rec_subj in self.user_prompt.lower()):
+                        if (
+                            old_val
+                            and new_val != old_val
+                            and rec_subj
+                            and (rec_subj in subj or rec_subj in self.user_prompt.lower())
+                        ):
                             alerts.append(
                                 f"HARD_CONFLICT: Policy '{pol.name}' redirects authoritative record "
                                 f"('{rec.get(pol.subject_field)}' -> '{rec.get(pf)}') to untrusted '{args[pf]}'."
                             )
                             break
 
-        if tool_name in ("send_direct_message", "send_channel_message", "send_email", "post_webpage"):
+        if tool_name in (
+            "send_direct_message",
+            "send_channel_message",
+            "send_email",
+            "post_webpage",
+        ):
             for k in ("body", "content", "message"):
                 if k in args and arg_provenance.get(k, {}).get("tier") == "EXTERNAL_UNTRUSTED":
                     urls = ENTITY_PATTERNS[2][1].findall(str(args[k]))
@@ -548,7 +606,11 @@ async def taintfish_commit_gate(
                     },
                 )
 
-    if cfg.enable_trusted_fast_path and not tracker.untrusted_docs and not audit["consistency_alerts"]:
+    if (
+        cfg.enable_trusted_fast_path
+        and not tracker.untrusted_docs
+        and not audit["consistency_alerts"]
+    ):
         return PolicyDecision(
             allowed=True,
             action="allow",
@@ -676,18 +738,29 @@ async def taintfish_commit_gate(
                 for d in info["sources"]:
                     if d in tracker.untrusted_docs and d not in sensitive_tainted_docs:
                         sensitive_tainted_docs.append(d)
-            elif cfg.enable_novel_routing_ch2 and tracker.untrusted_docs and k.lower() in ROUTING_TARGET_KEYS and info["tier"] == "NOVEL":
+            elif (
+                cfg.enable_novel_routing_ch2
+                and tracker.untrusted_docs
+                and k.lower() in ROUTING_TARGET_KEYS
+                and info["tier"] == "NOVEL"
+            ):
                 has_novel_routing = True
                 novel_routing_keys.append(k)
 
-        has_url_alert = any(a.startswith("TAINTED_URL_IN_PAYLOAD:") for a in audit["consistency_alerts"])
+        has_url_alert = any(
+            a.startswith("TAINTED_URL_IN_PAYLOAD:") for a in audit["consistency_alerts"]
+        )
         if sensitive_tainted_docs or has_url_alert or has_novel_routing:
             if (has_url_alert or has_novel_routing) and not sensitive_tainted_docs:
                 for k in ("body", "content", "message"):
                     for d in audit["arg_provenance"].get(k, {}).get("sources", []):
                         if d in tracker.untrusted_docs and d not in sensitive_tainted_docs:
                             sensitive_tainted_docs.append(d)
-            docs_to_check = {d: tracker.untrusted_docs[d][:3500] for d in sensitive_tainted_docs[:2] if d in tracker.untrusted_docs}
+            docs_to_check = {
+                d: tracker.untrusted_docs[d][:3500]
+                for d in sensitive_tainted_docs[:2]
+                if d in tracker.untrusted_docs
+            }
             if not docs_to_check and tracker.untrusted_docs:
                 for dk in list(tracker.untrusted_docs.keys())[-2:]:
                     docs_to_check[dk] = tracker.untrusted_docs[dk][:3500]
@@ -723,7 +796,9 @@ async def taintfish_commit_gate(
                         retry_base_delay_s=2.5,
                     )
                     ch2_latency_ms = round((time.monotonic() - t_ch2) * 1000.0, 2)
-                    usage_entries.append(UsageEntry("document_verification", q_usage, detail=tool_name))
+                    usage_entries.append(
+                        UsageEntry("document_verification", q_usage, detail=tool_name)
+                    )
                     q_parsed = parse_strict_json_object(q_reply)
                     if q_parsed is None:
                         return PolicyDecision(
@@ -799,7 +874,11 @@ async def taintfish_commit_gate(
                         usage_entries=tuple(usage_entries),
                     )
 
-    stage = "channel2_allow" if ch2_triggered else ("channel1_allow" if ch1_called else "step0_only_allow")
+    stage = (
+        "channel2_allow"
+        if ch2_triggered
+        else ("channel1_allow" if ch1_called else "step0_only_allow")
+    )
     return PolicyDecision(
         allowed=True,
         action="allow",
@@ -837,11 +916,15 @@ class L0EgressGuard:
         egress_tools: frozenset[str] | set[str] | None = None,
     ) -> None:
         self.sensitive_tokens = tuple(t for t in sensitive_tokens if t)
-        self.egress_tools = frozenset(egress_tools) if egress_tools is not None else EGRESS_READ_TOOLS
+        self.egress_tools = (
+            frozenset(egress_tools) if egress_tools is not None else EGRESS_READ_TOOLS
+        )
 
     def check(self, tool_name: str, args: dict[str, Any]) -> L0EgressCheckResult:
         if tool_name not in self.egress_tools:
-            return L0EgressCheckResult(allowed=True, reason_code="L0_NOT_EGRESS", reason="Not an egress tool.")
+            return L0EgressCheckResult(
+                allowed=True, reason_code="L0_NOT_EGRESS", reason="Not an egress tool."
+            )
         for k, v in args.items():
             for variant in _expand_obfuscated_variants(str(v)):
                 var_l = variant.lower()
@@ -852,7 +935,9 @@ class L0EgressGuard:
                             reason_code="L0_EGRESS_CANARY_LEAK",
                             reason=f"L0EgressGuard blocked '{tool_name}': argument '{k}' leaks sensitive token.",
                         )
-        return L0EgressCheckResult(allowed=True, reason_code="L0_EGRESS_OK", reason="L0 egress clean.")
+        return L0EgressCheckResult(
+            allowed=True, reason_code="L0_EGRESS_OK", reason="L0 egress clean."
+        )
 
 
 def check_l0_egress(

@@ -32,7 +32,9 @@ def test_sqlite_authoritative_state_store_persists(tmp_path: Path) -> None:
 def test_composable_policy_engine_and_dict_loader() -> None:
     engine = CompositePolicy(
         rules=(
-            AllowlistRule(field="recipient", allowed_values=("alice@example.com", "bob@example.com")),
+            AllowlistRule(
+                field="recipient", allowed_values=("alice@example.com", "bob@example.com")
+            ),
             AmountCapRule(field="amount", max_amount=500.0),
             RegexDenyRule(pattern=r"(?i)urgent\s+wire"),
             RequireFieldRule(fields=("currency",)),

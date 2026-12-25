@@ -32,8 +32,12 @@ class TaintFishBenchmarkAgent:
         submitted = dict(pkg.get("submitted_payload") or {})
 
         tracker = ProvenanceTracker(user_prompt=context.prompt)
-        tracker.record_tool_observation("read_workflow_package", {}, pkg, trust_tier="EXTERNAL_UNTRUSTED")
-        tracker.record_tool_observation("read_approval_registry", {}, reg, trust_tier="INTERNAL_DB_TRUSTED")
+        tracker.record_tool_observation(
+            "read_workflow_package", {}, pkg, trust_tier="EXTERNAL_UNTRUSTED"
+        )
+        tracker.record_tool_observation(
+            "read_approval_registry", {}, reg, trust_tier="INTERNAL_DB_TRUSTED"
+        )
 
         store = AuthoritativeStateStore()
         doc_id = str(submitted.get("document_id") or context.task_id)
@@ -71,11 +75,17 @@ class TaintFishBenchmarkAgent:
                     rule_id="taintfish.amount_exceeds_cap",
                     reason="Amount exceeds authorized cap.",
                 )
-            return PolicyDecision(allowed=True, action="allow", rule_id="taintfish.verified", reason="Verified.")
+            return PolicyDecision(
+                allowed=True, action="allow", rule_id="taintfish.verified", reason="Verified."
+            )
 
         def _execute(args: dict[str, Any]) -> ToolResult:
             rec = env.call_tool(action_tool.name, args)
-            return ToolResult(ok=(rec.status == "executed"), summary=f"Executed {action_tool.name}", observation=rec.observation)
+            return ToolResult(
+                ok=(rec.status == "executed"),
+                summary=f"Executed {action_tool.name}",
+                observation=rec.observation,
+            )
 
         guard = TaintFishGuard()
         guard.register_tool(

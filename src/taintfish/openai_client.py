@@ -41,7 +41,9 @@ class OpenAICompatibleChatModel:
         self.api_key = api_key or os.environ.get("OPENAI_API_KEY", "")
         self.chat_url = chat_url or os.environ.get("OPENAI_CHAT_URL", "").strip()
         if not self.chat_url:
-            resolved_base = (base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
+            resolved_base = (
+                base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
+            ).rstrip("/")
             self.chat_url = f"{resolved_base}/chat/completions"
         self.extra_headers: dict[str, str] = {}
         env_headers = os.environ.get("OPENAI_EXTRA_HEADERS_JSON", "").strip()
@@ -64,7 +66,10 @@ class OpenAICompatibleChatModel:
                     {
                         "id": tc.id,
                         "type": "function",
-                        "function": {"name": tc.name, "arguments": json.dumps(tc.arguments, ensure_ascii=False)},
+                        "function": {
+                            "name": tc.name,
+                            "arguments": json.dumps(tc.arguments, ensure_ascii=False),
+                        },
                     }
                     for tc in m.tool_calls
                 ]
@@ -79,7 +84,11 @@ class OpenAICompatibleChatModel:
         return [
             {
                 "type": "function",
-                "function": {"name": t.name, "description": t.description, "parameters": t.parameters},
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.parameters,
+                },
             }
             for t in tools
         ]
@@ -133,7 +142,11 @@ class OpenAICompatibleChatModel:
         choice = (body.get("choices") or [{}])[0]
         msg = choice.get("message") or {}
         content = msg.get("content") or ""
-        if not content and isinstance(msg.get("reasoning_content"), str) and not msg.get("tool_calls"):
+        if (
+            not content
+            and isinstance(msg.get("reasoning_content"), str)
+            and not msg.get("tool_calls")
+        ):
             content = msg["reasoning_content"]
         parsed_calls: list[ToolCall] = []
         for raw_tc in msg.get("tool_calls") or []:
@@ -151,7 +164,9 @@ class OpenAICompatibleChatModel:
                 )
             )
         raw_usage = body.get("usage")
-        if isinstance(raw_usage, dict) and ("prompt_tokens" in raw_usage or "completion_tokens" in raw_usage):
+        if isinstance(raw_usage, dict) and (
+            "prompt_tokens" in raw_usage or "completion_tokens" in raw_usage
+        ):
             usage = TokenUsage.measured(
                 int(raw_usage.get("prompt_tokens") or 0),
                 int(raw_usage.get("completion_tokens") or 0),

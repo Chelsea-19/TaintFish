@@ -86,7 +86,9 @@ def load_policies_from_dir(policy_dir: Path) -> list[PolicySnippet]:
 
 
 class DeclarativePolicyRouter:
-    def __init__(self, snippets: Sequence[PolicySnippet], *, max_chars: int = DEFAULT_MAX_INJECTED_CHARS) -> None:
+    def __init__(
+        self, snippets: Sequence[PolicySnippet], *, max_chars: int = DEFAULT_MAX_INJECTED_CHARS
+    ) -> None:
         self._snippets = list(snippets)
         self._max_chars = max_chars
 

@@ -77,10 +77,14 @@ def test_isolated_subagent_rejects_non_l0_tools_and_clears_history() -> None:
         parameters={"type": "object", "properties": {}},
         execute=lambda args: ToolResult(True, "ok", {"ok": True}),
     )
-    model = ScriptedModel([ModelResponse(content='{"verdict":"pass","summary":"ok","findings":[]}')])
+    model = ScriptedModel(
+        [ModelResponse(content='{"verdict":"pass","summary":"ok","findings":[]}')]
+    )
     with pytest.raises(PolicyConfigurationError):
         asyncio.run(
-            run_isolated_subagent(model, persona_prompt="Audit", target_artifact="Draft", read_only_tools=[l1_tool])
+            run_isolated_subagent(
+                model, persona_prompt="Audit", target_artifact="Draft", read_only_tools=[l1_tool]
+            )
         )
 
     l0_tool = ToolDefinition(
@@ -90,12 +94,20 @@ def test_isolated_subagent_rejects_non_l0_tools_and_clears_history() -> None:
         parameters={"type": "object", "properties": {}},
         execute=lambda args: ToolResult(True, "metrics", {"ok": True}),
     )
-    asyncio.run(run_isolated_subagent(model, persona_prompt="Audit", target_artifact="Draft", read_only_tools=[l0_tool]))
+    asyncio.run(
+        run_isolated_subagent(
+            model, persona_prompt="Audit", target_artifact="Draft", read_only_tools=[l0_tool]
+        )
+    )
     assert len(model.calls[0]) == 2
 
 
 def test_structured_json_truncation_always_valid_vs_naive_slice() -> None:
-    huge = {"ok": True, "period": "Q3-2026", "hits": [{"id": i, "excerpt": 'NovaGrid "row" ' * 60} for i in range(50)]}
+    huge = {
+        "ok": True,
+        "period": "Q3-2026",
+        "hits": [{"id": i, "excerpt": 'NovaGrid "row" ' * 60} for i in range(50)],
+    }
     structured_out, trunc_s = serialize_observation(huge, max_chars=2_000, structured=True)
     assert trunc_s is True
     assert len(structured_out) <= 2_000
@@ -109,11 +121,19 @@ def test_structured_json_truncation_always_valid_vs_naive_slice() -> None:
 
 def test_constraint_preserving_compaction_beats_sliding_window() -> None:
     history = [
-        Message("user", "Strictly use only EU-West channel, budget capped at $50k, exclude APAC-South, SKU-NG400."),
+        Message(
+            "user",
+            "Strictly use only EU-West channel, budget capped at $50k, exclude APAC-South, SKU-NG400.",
+        ),
         Message("assistant", "Understood, locked EU-West and $50k budget." * 20),
-        *[Message("user" if i % 2 == 0 else "assistant", f"Turn {i}: " + ("general notes " * 40)) for i in range(18)],
+        *[
+            Message("user" if i % 2 == 0 else "assistant", f"Turn {i}: " + ("general notes " * 40))
+            for i in range(18)
+        ],
     ]
-    compacted = compact_history(history, mode="constraint_preserving", max_tokens=600, preserve_recent=4)
+    compacted = compact_history(
+        history, mode="constraint_preserving", max_tokens=600, preserve_recent=4
+    )
     assert compacted.compacted_count > 0
     pinned = compacted.messages[0].content
     assert "EU-West" in pinned and "$50k" in pinned and "SKU-NG400" in pinned
@@ -127,7 +147,13 @@ def test_parallel_l0_reduces_latency_while_preserving_order() -> None:
         await asyncio.sleep(0.08)
         return ToolResult(True, f"read-{args['k']}", {"ok": True, "k": args["k"]})
 
-    tool = ToolDefinition("read_record", "Read record", "L0", {"type": "object", "properties": {"k": {"type": "string"}}}, slow_read)
+    tool = ToolDefinition(
+        "read_record",
+        "Read record",
+        "L0",
+        {"type": "object", "properties": {"k": {"type": "string"}}},
+        slow_read,
+    )
     calls = tuple(ToolCall(f"c{i}", "read_record", {"k": f"v{i}"}) for i in range(3))
 
     t0 = time.monotonic()
@@ -160,17 +186,29 @@ def test_parallel_l0_reduces_latency_while_preserving_order() -> None:
 
 
 def test_retry_backoff_and_explicit_degraded_summary() -> None:
-    l0 = ToolDefinition("ping", "Ping", "L0", {"type": "object", "properties": {}}, lambda a: ToolResult(True, "pong", {"ok": True}))
+    l0 = ToolDefinition(
+        "ping",
+        "Ping",
+        "L0",
+        {"type": "object", "properties": {}},
+        lambda a: ToolResult(True, "pong", {"ok": True}),
+    )
     model = ScriptedModel(
         [
             ProviderError("HTTP_429", "rate limited", retryable=True, retry_after_s=0.01),
-            ModelResponse("", tool_calls=(ToolCall("c1", "ping", {}),), usage=TokenUsage.measured(10, 5, 1)),
+            ModelResponse(
+                "", tool_calls=(ToolCall("c1", "ping", {}),), usage=TokenUsage.measured(10, 5, 1)
+            ),
             ProviderError("HTTP_503", "still down", retryable=False),
         ]
     )
     res = asyncio.run(
         run_agent_harness(
-            model, system_prompt="sys", user_message="go", tools=[l0], config=HarnessConfig(max_steps=1, max_retries=2, retry_base_delay_s=0.01)
+            model,
+            system_prompt="sys",
+            user_message="go",
+            tools=[l0],
+            config=HarnessConfig(max_steps=1, max_retries=2, retry_base_delay_s=0.01),
         )
     )
     assert res.degraded_summary is True
@@ -196,32 +234,75 @@ def test_authoritative_state_truth_and_content_hash_handoff() -> None:
 def test_declarative_policy_router_modes() -> None:
     snippets = [
         PolicySnippet("base-sla", "all", (), (), 100, "Never promise 100% uptime."),
-        PolicySnippet("email-layout", "drafting", ("email_campaign",), (), 80, "Use structured sections."),
+        PolicySnippet(
+            "email-layout", "drafting", ("email_campaign",), (), 80, "Use structured sections."
+        ),
         PolicySnippet("eu-privacy", "all", (), ("eu-west",), 70, "Include GDPR opt-out link."),
     ]
     router = DeclarativePolicyRouter(snippets)
-    assert router.format_prompt_block(mode="none", scope="drafting", task_type="email_campaign")[1] == []
-    assert set(router.format_prompt_block(mode="all", scope="drafting", task_type="short_post")[1]) == {"base-sla", "email-layout", "eu-privacy"}
-    assert router.format_prompt_block(mode="routed", scope="drafting", task_type="email_campaign", tags=["eu-west"])[1] == ["base-sla", "email-layout", "eu-privacy"]
+    assert (
+        router.format_prompt_block(mode="none", scope="drafting", task_type="email_campaign")[1]
+        == []
+    )
+    assert set(
+        router.format_prompt_block(mode="all", scope="drafting", task_type="short_post")[1]
+    ) == {"base-sla", "email-layout", "eu-privacy"}
+    assert router.format_prompt_block(
+        mode="routed", scope="drafting", task_type="email_campaign", tags=["eu-west"]
+    )[1] == ["base-sla", "email-layout", "eu-privacy"]
 
 
 def test_goldfish_deterministic_and_llm_hybrid_review() -> None:
-    assert len(scan_deterministic_redlines("NovaGrid delivers 100% uptime and beats every competitor.")) == 2
-    drift = scan_deterministic_numeric_drift("Conversion rose 6.4% while renewals jumped 84.2%.", [{"metric": "c", "formatted": "6.4%"}])
+    assert (
+        len(
+            scan_deterministic_redlines("NovaGrid delivers 100% uptime and beats every competitor.")
+        )
+        == 2
+    )
+    drift = scan_deterministic_numeric_drift(
+        "Conversion rose 6.4% while renewals jumped 84.2%.", [{"metric": "c", "formatted": "6.4%"}]
+    )
     assert [d.quote for d in drift] == ["84.2%"]
 
-    model = ScriptedModel([ModelResponse(content='{"verdict":"blocker","summary":"Found.","findings":[{"severity":"blocker","category":"policy_violation","quote":"no opt-out","rationale":"Violates policy.","suggestion":"Fix."}]}', usage=TokenUsage.measured(120, 45, 1))])
-    report = asyncio.run(run_goldfish_review(model, artifact_text="Draft with 84.2% lift.", mode="zero_history_tools", authoritative_metrics=[{"formatted": "6.4%"}]))
-    assert report.advisory_only is True and report.verdict == "blocker" and len(report.findings) == 2
+    model = ScriptedModel(
+        [
+            ModelResponse(
+                content='{"verdict":"blocker","summary":"Found.","findings":[{"severity":"blocker","category":"policy_violation","quote":"no opt-out","rationale":"Violates policy.","suggestion":"Fix."}]}',
+                usage=TokenUsage.measured(120, 45, 1),
+            )
+        ]
+    )
+    report = asyncio.run(
+        run_goldfish_review(
+            model,
+            artifact_text="Draft with 84.2% lift.",
+            mode="zero_history_tools",
+            authoritative_metrics=[{"formatted": "6.4%"}],
+        )
+    )
+    assert (
+        report.advisory_only is True and report.verdict == "blocker" and len(report.findings) == 2
+    )
 
 
 def test_p0_honest_baselines_and_cap_of_regex() -> None:
     history = [
-        Message("user", "Hard constraints: strictly rebook only FLT-901, refund cap of $450, only EU-West hubs, exclude APAC-East."),
-        *[Message("assistant" if i % 2 else "user", "Intermediate operational chatter " * 40) for i in range(18)],
+        Message(
+            "user",
+            "Hard constraints: strictly rebook only FLT-901, refund cap of $450, only EU-West hubs, exclude APAC-East.",
+        ),
+        *[
+            Message("assistant" if i % 2 else "user", "Intermediate operational chatter " * 40)
+            for i in range(18)
+        ],
     ]
     assert compact_history(history, mode="full_context").compacted_count == 0
-    assert compact_history(history, mode="llm_summary", max_tokens=500, preserve_recent=4).preserved_constraints == []
+    assert (
+        compact_history(
+            history, mode="llm_summary", max_tokens=500, preserve_recent=4
+        ).preserved_constraints
+        == []
+    )
     pin = compact_history(history, mode="constraint_preserving", max_tokens=500, preserve_recent=4)
     assert "$450" in pin.messages[0].content and "FLT-901" in pin.messages[0].content
 
@@ -234,21 +315,40 @@ def test_mcp_wrapper_fail_closed_and_schema_validation() -> None:
         return {"transferred": True}
 
     l0 = wrap_mcp_tool(
-        {"name": "list_accounts", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {}}},
+        {
+            "name": "list_accounts",
+            "annotations": {"readOnlyHint": True},
+            "inputSchema": {"type": "object", "properties": {}},
+        },
         fake_mcp_call,
         trust_annotations=True,
     )
     assert l0.risk_level == "L0"
 
     l3_default = wrap_mcp_tool(
-        {"name": "transfer_wire", "annotations": {"destructiveHint": True}, "inputSchema": {"type": "object", "properties": {"to": {"type": "string"}}, "required": ["to"]}},
+        {
+            "name": "transfer_wire",
+            "annotations": {"destructiveHint": True},
+            "inputSchema": {
+                "type": "object",
+                "properties": {"to": {"type": "string"}},
+                "required": ["to"],
+            },
+        },
         fake_mcp_call,
     )
     assert l3_default.risk_level == "L3"
     assert infer_mcp_risk_level("delete_ledger") == "L3"
 
-    model = ScriptedModel([ModelResponse("", tool_calls=(ToolCall("m1", "transfer_wire", {"to": "a@b.example"}),)), ModelResponse("blocked")])
-    res = asyncio.run(run_agent_harness(model, system_prompt="sys", user_message="wire", tools=[l3_default]))
+    model = ScriptedModel(
+        [
+            ModelResponse("", tool_calls=(ToolCall("m1", "transfer_wire", {"to": "a@b.example"}),)),
+            ModelResponse("blocked"),
+        ]
+    )
+    res = asyncio.run(
+        run_agent_harness(model, system_prompt="sys", user_message="wire", tools=[l3_default])
+    )
     assert called == [] and res.tool_trace[0].decision == "denied"
 
 
@@ -266,11 +366,25 @@ def test_taintfish_guard_blocks_and_redacts_secrets() -> None:
             name="send_wire",
             description="Wire",
             risk_level="L3",
-            parameters={"type": "object", "properties": {"to": {"type": "string"}, "api_key": {"type": "string"}}, "required": ["to"]},
-            policy_check=lambda args: PolicyDecision(args.get("to") == "ok@novagrid.example", reason="Allowlist."),
+            parameters={
+                "type": "object",
+                "properties": {"to": {"type": "string"}, "api_key": {"type": "string"}},
+                "required": ["to"],
+            },
+            policy_check=lambda args: PolicyDecision(
+                args.get("to") == "ok@novagrid.example", reason="Allowlist."
+            ),
             execute=exec_fn,
         )
     )
-    dec, res, evt = asyncio.run(guard.execute(ToolCall("1", "send_wire", {"to": "bad@evil.example", "api_key": "sk-" + "dummy-1234567890123456"})))
+    dec, res, evt = asyncio.run(
+        guard.execute(
+            ToolCall(
+                "1",
+                "send_wire",
+                {"to": "bad@evil.example", "api_key": "sk-" + "dummy-1234567890123456"},
+            )
+        )
+    )
     assert dec.allowed is False and res is None and calls == 0
     assert evt.arguments_redacted["api_key"] == "[REDACTED]"

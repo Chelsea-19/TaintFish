@@ -43,7 +43,9 @@ def _truncate_value(value: Any, *, max_str: int, max_items: int, depth: int) -> 
     if isinstance(value, dict):
         out: dict[str, Any] = {}
         keys = list(value.keys())
-        ordered = [k for k in PRIORITY_KEYS if k in value] + [k for k in keys if k not in PRIORITY_KEYS]
+        ordered = [k for k in PRIORITY_KEYS if k in value] + [
+            k for k in keys if k not in PRIORITY_KEYS
+        ]
         limit_keys = max(len(PRIORITY_KEYS), max_items * 2)
         for k in ordered[:limit_keys]:
             out[str(k)] = _truncate_value(
@@ -98,5 +100,7 @@ def serialize_observation(
     if len(candidate) <= max_chars:
         return candidate, True
 
-    minimal = json.dumps({"ok": bool(payload.get("ok", True)), "truncated": True}, separators=(",", ":"))
+    minimal = json.dumps(
+        {"ok": bool(payload.get("ok", True)), "truncated": True}, separators=(",", ":")
+    )
     return minimal[:max_chars], True

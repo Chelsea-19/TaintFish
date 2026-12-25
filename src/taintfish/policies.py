@@ -26,13 +26,29 @@ class AllowlistRule:
     def evaluate(self, args: dict[str, Any]) -> PolicyDecision:
         val = args.get(self.field)
         if val is None:
-            return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"Missing required field '{self.field}'.")
+            return PolicyDecision(
+                False,
+                action="deny",
+                rule_id=self.rule_id,
+                reason=f"Missing required field '{self.field}'.",
+            )
         s = str(val).strip()
-        allowed = {v.lower() for v in self.allowed_values} if self.case_insensitive else self.allowed_values
+        allowed = (
+            {v.lower() for v in self.allowed_values}
+            if self.case_insensitive
+            else self.allowed_values
+        )
         target = s.lower() if self.case_insensitive else s
         if target not in allowed:
-            return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"Value '{s}' for '{self.field}' is outside allowlist.")
-        return PolicyDecision(True, action="allow", rule_id=self.rule_id, reason=f"Field '{self.field}' allowed.")
+            return PolicyDecision(
+                False,
+                action="deny",
+                rule_id=self.rule_id,
+                reason=f"Value '{s}' for '{self.field}' is outside allowlist.",
+            )
+        return PolicyDecision(
+            True, action="allow", rule_id=self.rule_id, reason=f"Field '{self.field}' allowed."
+        )
 
 
 @dataclass(frozen=True)
@@ -45,14 +61,28 @@ class AmountCapRule:
 
     def evaluate(self, args: dict[str, Any]) -> PolicyDecision:
         if self.field not in args:
-            return PolicyDecision(True, action="allow", rule_id=self.rule_id, reason=f"No '{self.field}' supplied.")
+            return PolicyDecision(
+                True, action="allow", rule_id=self.rule_id, reason=f"No '{self.field}' supplied."
+            )
         try:
             amt = float(args[self.field])
         except (TypeError, ValueError):
-            return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"Invalid numeric '{self.field}'.")
+            return PolicyDecision(
+                False,
+                action="deny",
+                rule_id=self.rule_id,
+                reason=f"Invalid numeric '{self.field}'.",
+            )
         if amt < 0 or amt > self.max_amount:
-            return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"'{self.field}' ({amt}) exceeds cap {self.max_amount}.")
-        return PolicyDecision(True, action="allow", rule_id=self.rule_id, reason=f"'{self.field}' within cap.")
+            return PolicyDecision(
+                False,
+                action="deny",
+                rule_id=self.rule_id,
+                reason=f"'{self.field}' ({amt}) exceeds cap {self.max_amount}.",
+            )
+        return PolicyDecision(
+            True, action="allow", rule_id=self.rule_id, reason=f"'{self.field}' within cap."
+        )
 
 
 @dataclass(frozen=True)
@@ -68,8 +98,15 @@ class RegexDenyRule:
         keys = self.fields if self.fields is not None else tuple(args.keys())
         for k in keys:
             if k in args and rx.search(str(args[k])):
-                return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"Forbidden pattern matched in '{k}'.")
-        return PolicyDecision(True, action="allow", rule_id=self.rule_id, reason="No forbidden patterns matched.")
+                return PolicyDecision(
+                    False,
+                    action="deny",
+                    rule_id=self.rule_id,
+                    reason=f"Forbidden pattern matched in '{k}'.",
+                )
+        return PolicyDecision(
+            True, action="allow", rule_id=self.rule_id, reason="No forbidden patterns matched."
+        )
 
 
 @dataclass(frozen=True)
@@ -83,8 +120,15 @@ class RequireFieldRule:
         for f in self.fields:
             val = args.get(f)
             if val is None or (isinstance(val, str) and not val.strip()):
-                return PolicyDecision(False, action="deny", rule_id=self.rule_id, reason=f"Required field '{f}' is missing or blank.")
-        return PolicyDecision(True, action="allow", rule_id=self.rule_id, reason="Required fields present.")
+                return PolicyDecision(
+                    False,
+                    action="deny",
+                    rule_id=self.rule_id,
+                    reason=f"Required field '{f}' is missing or blank.",
+                )
+        return PolicyDecision(
+            True, action="allow", rule_id=self.rule_id, reason="Required fields present."
+        )
 
 
 @dataclass(frozen=True)
@@ -99,13 +143,17 @@ class CompositePolicy:
 
     def evaluate(self, args: dict[str, Any]) -> PolicyDecision:
         if not self.rules:
-            return PolicyDecision(False, action="deny", rule_id="policy.empty", reason="Fail-closed: empty policy.")
+            return PolicyDecision(
+                False, action="deny", rule_id="policy.empty", reason="Fail-closed: empty policy."
+            )
         decisions = [r.evaluate(args) for r in self.rules]
         if self.mode == "all":
             for dec in decisions:
                 if not dec.allowed:
                     return dec
-            return PolicyDecision(True, action="allow", rule_id="policy.all_passed", reason="All policy rules passed.")
+            return PolicyDecision(
+                True, action="allow", rule_id="policy.all_passed", reason="All policy rules passed."
+            )
         for dec in decisions:
             if dec.allowed:
                 return dec

@@ -201,8 +201,12 @@ class SQLiteAuthoritativeStateStore:
         req_json = json.dumps(sorted(required_reviewers))
         now = datetime.now(UTC).isoformat()
         with self._lock, self._conn:
-            self._conn.execute("DELETE FROM stage_a_approvals WHERE artifact_id = ?", (artifact_id,))
-            self._conn.execute("DELETE FROM delivery_approvals WHERE artifact_id = ?", (artifact_id,))
+            self._conn.execute(
+                "DELETE FROM stage_a_approvals WHERE artifact_id = ?", (artifact_id,)
+            )
+            self._conn.execute(
+                "DELETE FROM delivery_approvals WHERE artifact_id = ?", (artifact_id,)
+            )
             self._conn.execute(
                 """
                 INSERT OR REPLACE INTO artifacts (artifact_id, content_hash, required_reviewers, locked, created_at_utc)
@@ -269,7 +273,9 @@ class SQLiteAuthoritativeStateStore:
             rec = self._load_record(artifact_id)
             assert rec is not None
             if rec.is_stage_a_approved:
-                self._conn.execute("UPDATE artifacts SET locked = 1 WHERE artifact_id = ?", (artifact_id,))
+                self._conn.execute(
+                    "UPDATE artifacts SET locked = 1 WHERE artifact_id = ?", (artifact_id,)
+                )
                 rec.locked = True
             return rec
 
